@@ -1,7 +1,7 @@
 // 구리네 냉장고 — 로그인, 두 기기 동기화(Firebase), AI(Gemini)
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
-import { initializeFirestore, persistentLocalCache, doc, collection, onSnapshot, setDoc, getDoc, deleteDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+import { initializeFirestore, persistentLocalCache, doc, collection, onSnapshot, setDoc, getDoc, getDocFromServer, deleteDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 
 const cfg = window.GURI_CONFIG;
 const app = initializeApp(cfg.firebase);
@@ -64,7 +64,8 @@ const Cloud = {
   async gemini(prompt, file) {
     if (!navigator.onLine) throw { code: 'offline' };
     if (!aiCfg) {
-      const snap = await getDoc(doc(db, 'config', 'ai'));
+      const ref = doc(db, 'config', 'ai');
+      const snap = await getDocFromServer(ref).catch(() => getDoc(ref));
       aiCfg = snap.exists() ? snap.data() : null;
     }
     if (!aiCfg || !aiCfg.key) throw { code: 'nokey' };
@@ -72,15 +73,27 @@ const Cloud = {
     if (file) parts.push({ inline_data: { mime_type: 'image/jpeg', data: await toJpegBase64(file) } });
     parts.push({ text: prompt });
     const body = JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.4 } });
-    const models = [...new Set([aiCfg.model, 'gemini-3.6-flash', 'gemini-flash-latest'].filter(Boolean))];
+    // 무료 등급에서 빠르게 답하는 모델 순서 (config/ai의 model이 맨 앞)
+    const models = [...new Set([aiCfg.model, 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'].filter(Boolean))];
     let last = null;
     for (const m of models) {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': aiCfg.key },
-        body,
-      });
-      if (res.status === 404) { last = { code: 'model' }; continue; }
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), 30000); // 30초 안에 답 없으면 다음 모델
+      let res;
+      try {
+        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': aiCfg.key },
+          body,
+          signal: ac.signal,
+        });
+      } catch (e) {
+        clearTimeout(timer);
+        last = { code: 'timeout' };
+        continue;
+      }
+      clearTimeout(timer);
+      if (res.status === 404 || res.status === 503) { last = { code: 'model' }; continue; }
       if (res.status === 429) throw { code: 'quota' };
       if (!res.ok) throw { code: 'http', status: res.status };
       const j = await res.json();
