@@ -1,0 +1,42 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 관리자: 황문학 형 계정
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() == 'ansgkr1208@gmail.com';
+    }
+    // 가족: 관리자 또는 관리자가 승인한 계정
+    function isMember() {
+      return request.auth != null
+        && (isAdmin() || exists(/databases/$(database)/documents/members/$(request.auth.uid)));
+    }
+    function isSelf(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // 냉장고·장보기 데이터
+    match /households/{home} {
+      allow read, write: if isMember();
+    }
+    // AI 열쇠: 가족만 읽기, 앱에서는 수정 불가 (콘솔에서만 수정)
+    match /config/{doc} {
+      allow read: if isMember();
+      allow write: if false;
+    }
+    // 승인된 가족 목록: 관리자만 추가·삭제
+    match /members/{uid} {
+      allow read: if isMember() || isSelf(uid);
+      allow write: if isAdmin();
+    }
+    // 승인 요청: 본인이 자기 요청만 만들고, 관리자가 보고 지움
+    match /requests/{uid} {
+      allow read: if isAdmin() || isSelf(uid);
+      allow create, update: if isSelf(uid)
+        && request.resource.data.keys().hasOnly(['email', 'name', 'at'])
+        && request.resource.data.email == request.auth.token.email;
+      allow delete: if isAdmin() || isSelf(uid);
+    }
+  }
+}
