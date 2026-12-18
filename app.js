@@ -9,7 +9,7 @@ const fmtD = (iso) => { const [y,m,d]=iso.split('-'); return `${+m}/${+d}`; };
 const ddTxt = (n) => n<0 ? `${-n}일 지남` : n===0 ? 'D-day' : `D-${n}`;
 const expTable = (name, st) => st==='room' ? 'fridge' : st;
 
-function fix(s){ s = s || L.emptyState(); s.recentBought = s.recentBought || []; s.shopping = s.shopping || {used:[],needed:[],extra:[]}; s.shopping.extra = s.shopping.extra || []; s.shopping.needed = s.shopping.needed || []; s.shopping.checked = s.shopping.checked || []; s.savedRecipes = s.savedRecipes || []; s.overrides = s.overrides || {}; s.usage = s.usage || {}; s.boughtInfo = s.boughtInfo || {}; return s; }
+function fix(s){ s = s || L.emptyState(); s.recentBought = s.recentBought || []; s.shopping = s.shopping || {used:[],needed:[],extra:[]}; s.shopping.extra = s.shopping.extra || []; s.shopping.needed = s.shopping.needed || []; s.shopping.checked = s.shopping.checked || []; s.savedRecipes = s.savedRecipes || []; s.overrides = s.overrides || {}; s.usage = s.usage || {}; s.boughtInfo = s.boughtInfo || {}; s.items = s.items || {}; s.waste = s.waste || []; return L.migrate(s, D.categoryOf); }
 function load(){
   try { const t = localStorage.getItem(KEY); if (t) return fix(JSON.parse(t)); } catch(e){}
   return fix(null);
@@ -23,7 +23,7 @@ let editStatus = false;
 /* ---------- 공통 ---------- */
 const app = $('#app');
 let view = 'home', sub = {};
-function go(v, opts={}){ view=v; sub=opts; editBought=false; editStatus=false; render(); window.scrollTo(0,0); }
+function go(v, opts={}){ view=v; sub={...opts, cat: opts.cat || 'all'}; editBought=false; editStatus=false; render(); window.scrollTo(0,0); }
 const IC = {
  add:'<path d="M4 13v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><path d="M12 3v11m-4-4 4 4 4-4"/>',
  use:'<path d="M4 13v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><path d="M12 14V3m-4 4 4-4 4 4"/>',
@@ -38,7 +38,7 @@ const IC = {
  home:'<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',
 };
 const ico = (k) => `<svg class="i" viewBox="0 0 24 24">${IC[k]}</svg>`;
-const SECT = { add:['p','add','재료 넣기'], use:['g','use','재료 사용'], status:['y','list','재료 현황'], shop:['s','cart','장보기 목록'], recipe:['v','pot','추천 요리'] };
+const SECT = { add:['p','add','재료 넣기'], status:['y','list','재료 현황'], shop:['s','cart','장보기 목록'], recipe:['v','pot','추천 요리'] };
 function top(key){ const [c,i,t]=SECT[key]; return `<div class="top"><button class="back" data-go="home" aria-label="홈으로">${ico('back')}</button><h2><span class="ic ${c}">${ico(i)}</span>${t}</h2></div>`; }
 function navHTML(){ return `<nav class="nav"><div><button data-go="home">${ico('home')}홈</button>${Object.entries(SECT).map(([k,[c,i,t]])=>`<button data-go="${k}" class="${view===k?'on':''}">${ico(i)}${t}</button>`).join('')}</div></nav>`; }
 
@@ -107,41 +107,83 @@ const RACCOONS = `<svg class="rc" viewBox="0 0 300 170" aria-label="너구리 �
 <path d="M150 54 C150 44 136 40 132 50 C128 40 114 44 114 54 C114 66 132 76 132 76 C132 76 150 66 150 54Z" transform="translate(18,-6)" fill="#E48F98"/>
 <circle cx="120" cy="30" r="4" fill="#F4BFC4"/><circle cx="186" cy="24" r="3" fill="#CFE5D2"/><circle cx="196" cy="44" r="2.5" fill="#F4BFC4"/>
 </svg>`;
-const EMO = {계란:'🥚',대파:'🌿',양파:'🧅',감자:'🥔',당근:'🥕',애호박:'🥒',배추:'🥬',양배추:'🥬',무:'🥬',시금치:'🥬',콩나물:'🌱',숙주:'🌱',버섯:'🍄',팽이버섯:'🍄',고추:'🌶️',청양고추:'🌶️',오이:'🥒',상추:'🥬',깻잎:'🌿',브로콜리:'🥦',파프리카:'🫑',토마토:'🍅',마늘:'🧄',부추:'🌿',
- 돼지고기:'🥩',삼겹살:'🥓',목살:'🥩',소고기:'🥩',다진고기:'🥩',닭고기:'🍗',닭가슴살:'🍗',베이컨:'🥓',햄:'🍖',소시지:'🌭',
- 고등어:'🐟',연어:'🐟',오징어:'🦑',새우:'🦐',조개:'🦪',바지락:'🦪',어묵:'🍢',참치캔:'🥫',멸치:'🐟',김:'🍙',
- 우유:'🥛',치즈:'🧀',버터:'🧈',요거트:'🥛',생크림:'🥛',두부:'🍲',순두부:'🍲',
- 쌀:'🍚',라면:'🍜',국수:'🍜',스파게티면:'🍝',떡:'🍡',떡국떡:'🍡',만두:'🥟',식빵:'🍞',
- 고추장:'🫙',된장:'🫙',김치:'🥬',굴소스:'🫙',케첩:'🍅',마요네즈:'🫙',카레가루:'🍛',토마토소스:'🍅',맛술:'🍶',식초:'🍶',올리고당:'🍯',
- 사과:'🍎',바나나:'🍌',귤:'🍊',딸기:'🍓',포도:'🍇'};
-const CAT_EMO = {'🥬 채소':'🥬','🥩 육류':'🥩','🐟 수산':'🐟','🥛 유제품':'🥛','🥚 계란·두부':'🥚','🍜 면·밥':'🍚','🧂 양념':'🫙','🍎 기타':'🍎'};
-const emo = (n) => EMO[n] || CAT_EMO[D.categoryOf(n)] || '🍽️';
+const EMO = {계란:'🥚',메추리알:'🥚',대파:'🌿',쪽파:'🌿',양파:'🧅',감자:'🥔',고구마:'🍠',당근:'🥕',애호박:'🥒',호박:'🎃',배추:'🥬',양배추:'🥬',무:'🥬',시금치:'🥬',콩나물:'🌱',숙주:'🌱',고추:'🌶️',청양고추:'🌶️',오이:'🥒',상추:'🥬',깻잎:'🌿',브로콜리:'🥦',파프리카:'🫑',피망:'🫑',토마토:'🍅',방울토마토:'🍅',마늘:'🧄',부추:'🌿',가지:'🍆',양상추:'🥬',생강:'🫚',
+ 버섯:'🍄',팽이버섯:'🍄',새송이버섯:'🍄',표고버섯:'🍄',느타리버섯:'🍄',양송이버섯:'🍄',
+ 돼지고기:'🥩',삼겹살:'🥓',목살:'🥩',앞다리살:'🥩',소고기:'🥩',등심:'🥩',안심:'🥩',차돌박이:'🥩',소불고기:'🥩',불고기:'🥩',다진고기:'🥩',닭고기:'🍗',닭가슴살:'🍗',닭다리:'🍗',오리고기:'🦆',
+ 베이컨:'🥓',햄:'🍖',스팸:'🥫',소시지:'🌭',어묵:'🍢',맛살:'🦀',
+ 고등어:'🐟',연어:'🍣',오징어:'🦑',새우:'🦐',조개:'🦪',바지락:'🦪',굴:'🦪',참치캔:'🥫',멸치:'🐟',김:'🍙',미역:'🌊',낙지:'🐙',쭈꾸미:'🐙',갈치:'🐟',
+ 우유:'🥛',치즈:'🧀',버터:'🧈',요거트:'🥛',생크림:'🥛',두유:'🥛',두부:'⬜',순두부:'⬜',연두부:'⬜',
+ 쌀:'🍚',현미:'🍚',라면:'🍜',국수:'🍜',소면:'🍜',우동면:'🍜',스파게티면:'🍝',떡:'🍡',떡국떡:'🍡',떡볶이떡:'🍡',식빵:'🍞',빵:'🥐',밀가루:'🌾',
+ 만두:'🥟',냉동만두:'🥟',돈까스:'🍖',치킨너겟:'🍗',피자:'🍕',아이스크림:'🍨',
+ 김치:'🥬',깍두기:'🥬',진미채:'🦑',진미채볶음:'🦑',멸치볶음:'🐟',장조림:'🥩',콩자반:'🫘',시금치나물:'🥬',무생채:'🥕',어묵볶음:'🍢',
+ 사과:'🍎',바나나:'🍌',귤:'🍊',오렌지:'🍊',딸기:'🍓',포도:'🍇',배:'🍐',키위:'🥝',레몬:'🍋',블루베리:'🫐',수박:'🍉',참외:'🍈',복숭아:'🍑',감:'🍅',아보카도:'🥑',
+ 주스:'🧃',오렌지주스:'🧃',콜라:'🥤',사이다:'🥤',탄산수:'🫧',맥주:'🍺',커피:'☕',생수:'💧'};
+EMO.두부='🧈'; EMO.순두부='🧈'; EMO.연두부='🧈';
+const CAT = Object.fromEntries(D.CATS.map(c=>[c.id,c]));
+const catOf = (n) => (S.items[n] && CAT[S.items[n].cat] ? S.items[n].cat : (D.categoryOf(n) || 'etc'));
+const emo = (n) => (S.items[n] && S.items[n].emoji) || EMO[n] || CAT[catOf(n)].emoji;
+// 분류 탭: counts = {분류id: 개수}, all = 개수 없는 분류도 보이기
+function catBar(cur, counts, all){
+  const total = Object.values(counts).reduce((a,b)=>a+b,0);
+  const cats = D.CATS.filter(c=> all || counts[c.id]).map((c,i)=>({c,i})).sort((a,b)=>(counts[b.c.id]||0)-(counts[a.c.id]||0) || a.i-b.i).map(x=>x.c);
+  return `<div class="catbar" role="tablist"><button data-cat="all" class="${cur==='all'?'on':''}"><span class="ce">🗂️</span><span class="cn">전체</span>${total?`<i>${total}</i>`:''}</button>${cats.map(c=>`<button data-cat="${c.id}" class="${cur===c.id?'on':''}"><span class="ce">${c.emoji}</span><span class="cn">${c.name}</span>${counts[c.id]?`<i>${counts[c.id]}</i>`:''}</button>`).join('')}</div>`;
+}
+function countBy(names){ const m={}; for (const n of names){ const c=catOf(n); m[c]=(m[c]||0)+1; } return m; }
+const catScroll = {};  // 화면별 분류 탭 스크롤 위치 기억
+function mountCatBar(){
+  const bar = app.querySelector('.catbar'); if (!bar) return;
+  const k = view + (sub.shop||'');
+  if (catScroll[k] != null) bar.scrollLeft = catScroll[k];
+  const on = bar.querySelector('.on');   // 고른 탭이 화면 밖이면 보이게
+  if (on && (on.offsetLeft < bar.scrollLeft || on.offsetLeft + on.offsetWidth > bar.scrollLeft + bar.clientWidth)) bar.scrollLeft = on.offsetLeft - 8;
+  bar.addEventListener('scroll', ()=>{ catScroll[k] = bar.scrollLeft; }, { passive:true });
+  bar.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{ catScroll[k] = bar.scrollLeft; sub.cat=b.dataset.cat; render(); });
+}
+/* 이모지 고르기 */
+const EMOJI_SET = ['🥩','🍖','🥓','🍗','🦆','🌭','🥫','🐟','🍣','🦐','🦑','🐙','🦪','🦀','🥬','🥦','🥒','🥕','🧅','🧄','🥔','🍠','🌽','🌶️','🫑','🍅','🍆','🌿','🌱','🍄','🎃','🫛','🍎','🍐','🍊','🍋','🍌','🍉','🍇','🍓','🫐','🍈','🍑','🥝','🥑','🥥','🥚','🧈','🧀','🥛','🍚','🍜','🍝','🍞','🥐','🥖','🥯','🍡','🥟','🍕','🍔','🍱','🫘','🍯','🧃','🥤','☕','🍺','🍶','🍨','🍰','🍫','🍪','📦'];
+function pickEmoji(cur, onPick){
+  sheet(`<h3>이모지 고르기</h3><div class="emogrid">${EMOJI_SET.map(e=>`<button data-e="${e}" class="${e===cur?'on':''}">${e}</button>`).join('')}</div>
+    <div class="lbl" style="margin-top:14px">목록에 없으면 직접 입력</div><div class="row" style="margin:0"><input class="inp" id="ei" maxlength="4" placeholder="🙂" style="flex:1"><button class="act g" id="eok" style="flex:0 0 auto;min-width:96px">확인</button></div>`, el=>{
+    el.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>onPick(b.dataset.e));
+    $('#eok',el).onclick=()=>{ const v=$('#ei',el).value.trim(); if (v) onPick([...v].slice(0,2).join('')); };
+  });
+}
+// 새 재료가 생기면 Gemini가 이모지를 골라 줌 (형이 직접 고른 건 그대로 둠)
+async function autoEmoji(name){
+  try {
+    const t = await Cloud.gemini(`식재료 "${name}"에 가장 잘 어울리는 음식 이모지 1개를 골라 JSON으로만 답해: {"emoji":"🥩"}`);
+    const j = L.parseAiJson(t); const e = j && typeof j.emoji==='string' ? [...j.emoji.trim()].slice(0,2).join('') : '';
+    if (!e || /[A-Za-z0-9가-힣]/.test(e)) return;
+    if (S.items[name] && S.items[name].emoji) return;
+    S = L.setItem(S, name, { emoji:e }); save(); if (!$('#dim')) render();
+  } catch(e){}
+}
 const SHELF_ORDER = ['freezer','fridge','room'];
 function fridgeHTML(inv, mode, editing){
   return `<div class="fridge">${SHELF_ORDER.map(k=>{
     const its = inv.filter(i=>i.storage===k);
+    if (!its.length && sub.cat && sub.cat!=='all') return '';
     return `<section class="comp ${k}"><div class="comp-h"><span>${STORE_ICON[k]} ${STORE[k]}</span><em>${its.length}가지</em></div>
-      <div class="shelf">${its.length ? its.map(i=>`<div class="jarw${editing?' editing':''}"><button class="jar ${i.status}" data-${mode}="${esc(i.name)}">
-        ${i.status!=='ok'&&!editing?`<span class="jt">${ddTxt(i.dday)}</span>`:''}
-        <span class="je">${emo(i.name)}</span><b>${esc(i.name)}</b><small>${i.total}${esc(i.unitLabel)}${mode==='info'?` · ${fmtD(i.soonest)}`:''}</small></button>${editing?`<button class="chipx" data-rmi="${esc(i.name)}" aria-label="${esc(i.name)} 지우기">${ico('x')}</button>`:''}</div>`).join('') : '<div class="none">비어 있어요</div>'}</div></section>`;
+      <div class="shelf">${its.length ? its.map(i=>{ const key=esc(i.name+'|'+i.storage); return `<div class="jarw${editing?' editing':''}"><button class="jar ${i.status}" data-${mode}="${key}">
+        ${i.status!=='ok'&&!editing?`<span class="jt">${i.status==='expired'?'지남':ddTxt(i.dday)}</span>`:''}
+        <span class="je">${emo(i.name)}</span><b>${esc(i.name)}</b><small>${i.total}${esc(i.unitLabel)} · ${fmtD(i.soonest)}</small></button>${editing?`<button class="chipx" data-rmi="${key}" aria-label="${esc(i.name)} 지우기">${ico('x')}</button>`:''}</div>`; }).join('') : '<div class="none">비어 있어요</div>'}</div></section>`;
   }).join('')}</div>`;
 }
 const DAYS = ['일','월','화','수','목','금','토'];
 function homeHTML(){
   const inv = L.inventory(S, todayIso());
-  const alert = inv.filter(i=>i.status!=='ok').length;
+  const soonN = inv.filter(i=>i.status==='soon').length, expN = inv.filter(i=>i.status==='expired').length;
   const shop = S.shopping.used.length + S.shopping.needed.reduce((a,n)=>a+n.items.length,0) + (S.shopping.extra||[]).length;
-  return `<div class="hero">${RACCOONS}
+  return `<div class="homewrap"><div class="hero">${RACCOONS}
   <div class="title">구리네 <span>냉장고</span></div>
   <div class="hdate" id="date"></div><div class="hclock" id="clock"></div></div>
-  <div class="grid4">
+  <div class="homeright"><div class="grid4">
    <button class="hbig p" data-go="add"><span class="ico">📥</span>재료 넣기</button>
-   <button class="hbig g" data-go="use"><span class="ico">📤</span>재료 사용</button>
-   <button class="hbig c" data-go="status"><span class="ico">📋</span>재료 현황${alert?`<span class="badge">⚠ 임박 ${alert}</span>`:''}</button>
+   <button class="hbig c" data-go="status"><span class="ico">📋</span>재료 현황<span class="badges">${soonN?`<span class="badge2 soon">임박 ${soonN}</span>`:''}${expN?`<span class="badge2 exp">지남 ${expN}</span>`:''}</span></button>
    <button class="hbig s" data-go="shop"><span class="ico">🛒</span>장보기 목록${shop?`<span class="badge" style="background:#5B8FB9">${shop}개</span>`:''}</button>
-   <button class="hbig b wide" data-go="recipe"><span class="ico">🍳</span>추천 요리</button>
+   <button class="hbig b" data-go="recipe"><span class="ico">🍳</span>추천 요리</button>
   </div>
-  <div class="foot">${Cloud.isAdmin?`<button class="fam" id="fam">👪 가족 관리${Cloud.requests.length?`<span class="badge" style="position:static;margin-left:6px">승인 대기 ${Cloud.requests.length}</span>`:''}</button><br>`:''}<span class="who">${esc(Cloud.user?Cloud.user.email:'')}</span> · <button id="logout">로그아웃</button></div>`;
+  <div class="foot">${Cloud.isAdmin?`<button class="fam" id="fam">👪 가족 관리${Cloud.requests.length?`<span class="badge" style="position:static;margin-left:6px">승인 대기 ${Cloud.requests.length}</span>`:''}</button><br>`:''}<span class="who">${esc(Cloud.user?Cloud.user.email:'')}</span> · <button id="logout">로그아웃</button></div></div></div>`;
 }
 function tick(){
   const d=new Date(), de=$('#date'), ce=$('#clock'); if (!de) return;
@@ -151,44 +193,74 @@ function tick(){
 setInterval(tick, 1000);
 
 /* ---------- 재료 넣기 ---------- */
-const DEFAULT_QUICK = ['계란','대파','양파','돼지고기','두부','우유','감자','당근','김치','닭고기'];
-function quickList(){
-  const used = Object.entries(S.usage).sort((a,b)=>b[1]-a[1]).map(x=>x[0]);
-  const list = [...S.recentBought, ...used, ...DEFAULT_QUICK];
-  return [...new Set(list)].slice(0, 24);
+// 자주 넣는 재료: 처음엔 비어 있고, 형이 넣은 재료로만 채워짐
+function myItems(cat){
+  return Object.keys(S.items).filter(n=> (cat==='all' ? (S.usage[n]||0)>0 : catOf(n)===cat))
+    .sort((a,b)=>(S.usage[b]||0)-(S.usage[a]||0) || a.localeCompare(b,'ko'));
 }
 function addHTML(){
-  const recent = new Set(S.recentBought);
+  const cur = sub.cat || 'all';
+  const list = myItems(cur).slice(0, cur==='all'?30:200);
+  const counts = {}; for (const n of Object.keys(S.items)) { const c=catOf(n); counts[c]=(counts[c]||0)+1; }
   return top('add') + `
-  <div class="row"><button class="act" id="receipt">${ico('cam')} 영수증으로 넣기</button><button class="act w" id="newIng">${ico('plus')} 새 재료</button></div>
+  <div class="row"><button class="act" id="receipt">${ico('cam')} 영수증으로 넣기</button></div>
   <input type="file" accept="image/*" capture="environment" id="file" hidden>
   ${S.recentBought.length?`<div class="bought"><div class="bhead"><div class="sec" style="margin:4px 0 0;color:var(--saged)">🛒 장 본 재료 ${S.recentBought.length}개 <em style="font-style:normal;font-weight:500">· ${editBought?'✕를 눌러 빼 주세요':'눌러서 소분·유통기한 정하고 넣어 주세요'}</em></div><button class="bedit${editBought?' on':''}" id="bedit">${editBought?'완료':'편집'}</button></div>
-  <div class="chips">${S.recentBought.map(n=>{ const bi=(S.boughtInfo||{})[n]; const tag = bi ? `${bi.src==='both'?'둘 다':'영수증'} · ${bi.count}${bi.unit}` : '장보기'; return `<div class="chipw${editBought?' editing':''}"><button class="chip new" data-ing="${esc(n)}"><span class="je">${emo(n)}</span>${esc(n)}<small>${esc(tag)}</small></button>${editBought?`<button class="chipx" data-rmb="${esc(n)}" aria-label="${esc(n)} 빼기">${ico('x')}</button>`:''}</div>`; }).join('')}</div></div>`:''}
-  <div class="sec">자주 넣는 재료</div>
-  <div class="chips">${quickList().filter(n=>!recent.has(n)).map(n=>`<button class="chip" data-ing="${esc(n)}"><span class="je">${emo(n)}</span>${esc(n)}</button>`).join('')}</div>`;
+  <div class="chips">${S.recentBought.map(n=>{ const bi=(S.boughtInfo||{})[n]; const tag = bi ? `영수증 · ${bi.count}${bi.unit}` : '장보기'; return `<div class="chipw${editBought?' editing':''}"><button class="chip new" data-ing="${esc(n)}"><span class="je">${emo(n)}</span>${esc(n)}<small>${esc(tag)}</small></button>${editBought?`<button class="chipx" data-rmb="${esc(n)}" aria-label="${esc(n)} 빼기">${ico('x')}</button>`:''}</div>`; }).join('')}</div></div>`:''}
+  ${catBar(cur, counts, true)}
+  <div class="sec">${cur==='all'?'자주 넣는 재료':`${CAT[cur].emoji} ${CAT[cur].name}`}</div>
+  ${!list.length && cur==='all' ? `<div class="empty" style="padding:24px 10px">아직 넣은 재료가 없어요.<br>위에서 분류를 고르고 <b>＋ 새 재료</b>로 추가해 주세요 🦝</div>` : ''}
+  <div class="chips">${list.map(n=>`<button class="chip" data-ing="${esc(n)}"><span class="je">${emo(n)}</span>${esc(n)}</button>`).join('')}${cur!=='all'?`<button class="chip addnew" id="newIng"><span class="je">＋</span>새 재료</button>`:''}</div>`;
 }
 function mountAdd(){
+  mountCatBar();
   app.querySelectorAll('[data-ing]').forEach(b=> b.onclick = () => { if (editBought && b.closest('.chipw')) return; openAddSheet(b.dataset.ing); });
   const be=$('#bedit'); if (be) be.onclick=()=>{ editBought=!editBought; render(); };
   app.querySelectorAll('[data-rmb]').forEach(b=> b.onclick = (e) => { e.stopPropagation(); const n=b.dataset.rmb; const next=JSON.parse(JSON.stringify(S)); next.recentBought=next.recentBought.filter(x=>x!==n); if(next.boughtInfo) delete next.boughtInfo[n]; if(!next.recentBought.length) editBought=false; commit(next, `${n} 뺐어요`, true); });
-  $('#newIng').onclick = openNewIngredient;
+  const ni=$('#newIng'); if (ni) ni.onclick = () => openNewItem(sub.cat);
   $('#receipt').onclick = () => $('#file').click();
   $('#file').onchange = e => { const f=e.target.files[0]; e.target.value=''; if (f) readReceipt(f); };
 }
 function unitFor(name){ const last=[...S.lots].reverse().find(l=>l.name===name); return last ? last.unitLabel : (/고기|삼겹|목살|닭|살$/.test(name) ? '팩':'개'); }
+// 이름 입력/수정 창
+function askName(cur, cat, onOk, onCancel){
+  sheet(`<h3>${cur?'이름 수정':'＋ 새 재료'}</h3>
+    <input class="inp" id="nm" value="${esc(cur||'')}" placeholder="재료 이름 (예: 등심, 진미채볶음)" maxlength="20">
+    <div class="row dock"><button class="act w" id="no">취소</button><button class="act g" id="ok">확인</button></div>`, el=>{
+    const i=$('#nm',el); setTimeout(()=>{ i.focus(); i.select(); }, 50);
+    $('#no',el).onclick=()=> onCancel ? onCancel() : closeSheet();
+    $('#ok',el).onclick=()=>{ const v=i.value.trim().slice(0,20); if (v) onOk(v); };
+  });
+}
+// 새 재료: 분류 고르고 이름 적기 → 넣기 창 (이름은 넣기 창에서도 고칠 수 있음)
+function openNewItem(cat0){
+  let cat = cat0 && cat0!=='all' ? cat0 : 'etc';
+  const draw = (el) => {
+    el.innerHTML = `<h3>＋ 새 재료</h3><div class="lbl">분류</div>
+      <div class="opt">${D.CATS.map(c=>`<button data-c="${c.id}" class="${c.id===cat?'on':''}">${c.emoji} ${c.name}</button>`).join('')}</div>
+      <div class="lbl" style="margin-top:14px">이름</div><input class="inp" id="nm" placeholder="재료 이름 (예: 등심, 진미채볶음)" maxlength="20">
+      <div class="row dock"><button class="act w" id="no">취소</button><button class="act g" id="ok">다음</button></div>`;
+    el.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{ const v=$('#nm',el).value; cat=b.dataset.c; draw(el); $('#nm',el).value=v; });
+    $('#no',el).onclick=closeSheet;
+    $('#ok',el).onclick=()=>{ const v=$('#nm',el).value.trim().slice(0,20); if (!v) { $('#nm',el).focus(); return; } openAddSheet(v, { cat: S.items[v] ? catOf(v) : cat }); };
+  };
+  sheet('', draw);
+}
 const COUNTS = Array.from({length:99},(_,i)=>i+1);
 const GRAMS = Array.from({length:200},(_,i)=>(i+1)*10);
-function openAddSheet(name){
+function openAddSheet(name0, opts={}){
   const t = todayIso();
+  let name = name0; const existed = !!S.items[name0] && S.lots.some(l=>l.name===name0);
+  let pickedEmoji = null; const cat = opts.cat || catOf(name0);
   const bi = (S.boughtInfo||{})[name];
   const st = { storage:'fridge', split:false, rows:[{g:200,c:1}], count:bi?Math.min(99,bi.count):1, unit:bi?bi.unit:unitFor(name) };
-  const expFor = () => L.defaultExpiry(name, expTable(name,st.storage), t, S.overrides, D.EXPIRY_DAYS, D.categoryOf);
+  const expFor = () => L.defaultExpiry(name, expTable(name,st.storage), t, S.overrides, D.EXPIRY_DAYS, ()=>cat);
   let expiry = expFor(), touched = false;
   const totalBags = () => st.rows.reduce((a,r)=>a+r.c,0);
   const totalG = () => st.rows.reduce((a,r)=>a+r.g*r.c,0);
   const draw = (el) => {
     const keep = el.scrollTop;
-    el.innerHTML = `<h3>${esc(name)}</h3>
+    el.innerHTML = `<div class="ihead"><button class="emob" id="emob" aria-label="이모지 바꾸기">${pickedEmoji || (S.items[name] && S.items[name].emoji) || EMO[name] || CAT[cat].emoji}</button><h3 style="margin:0;flex:1">${esc(name)}</h3><button class="act w" id="ren" style="flex:0 0 auto;min-width:0;min-height:44px;padding:8px 14px;font-size:15px">✏️ 이름 수정</button></div>
     <div class="blk"><div class="lbl"><i>1</i>보관</div><div class="opt" id="o-st">${Object.entries(STORE).map(([k,v])=>`<button data-v="${k}" class="${st.storage===k?'on':''}">${STORE_ICON[k]} ${v}</button>`).join('')}</div></div>
     <div class="blk"><div class="lbl"><i>2</i>소분 · 수량</div><div class="opt" id="o-sp"><button data-v="0" class="${st.split?'':'on'}">안 함</button><button data-v="1" class="${st.split?'on':''}">소분해서 넣기</button></div>
     ${st.split ? `
@@ -204,6 +276,8 @@ function openAddSheet(name){
     <div class="blk"><div class="lbl"><i>3</i>유통기한 <em>포장지 날짜에 맞춰 굴려 주세요</em></div><div id="wheel"></div></div>
     <div class="row dock"><button class="act" id="done">냉장고에 넣기</button></div>`;
     el.scrollTop = keep;
+    $('#emob',el).onclick=()=>pickEmoji(pickedEmoji, e=>{ pickedEmoji=e; sheet('', draw); });
+    $('#ren',el).onclick=()=>askName(name, cat, v=>{ name=v; sheet('', draw); }, ()=>sheet('', draw));
     el.querySelectorAll('#o-st button').forEach(b=>b.onclick=()=>{ st.storage=b.dataset.v; if(!touched) expiry=expFor(); draw(el); });
     el.querySelectorAll('#o-sp button').forEach(b=>b.onclick=()=>{ st.split=b.dataset.v==='1'; draw(el); });
     if (st.split){
@@ -218,6 +292,10 @@ function openAddSheet(name){
     wheel($('#wheel',el), expiry, v=>{ if (v!==expiry){ expiry=v; touched=true; } });
     $('#done',el).onclick=()=>{
       let next = S, msg;
+      if (name !== name0 && existed) next = L.renameItem(next, name0, name);
+      if (name !== name0 && !existed) { next = JSON.parse(JSON.stringify(next)); next.recentBought=(next.recentBought||[]).map(x=>x===name0?name:x); }
+      const isNewItem = !next.items[name];
+      next = L.setItem(next, name, { cat: (next.items[name] && next.items[name].cat) || cat, ...(pickedEmoji?{emoji:pickedEmoji}:{}) });
       if (st.split){
         const merged = {}; st.rows.forEach(r=>{ merged[r.g]=(merged[r.g]||0)+r.c; });
         for (const [g,c] of Object.entries(merged)) next = L.addLots(next,{name, storage:st.storage, unitAmount:+g, unitLabel:'봉지', count:c, expiry});
@@ -227,8 +305,9 @@ function openAddSheet(name){
         msg = `${name} ${st.count}${st.unit} 넣었어요`;
       }
       if (touched) next = L.rememberExpiry(next, name, expTable(name,st.storage), t, expiry);
-      next.recentBought = (S.recentBought||[]).filter(n=>n!==name);
+      next.recentBought = (next.recentBought||[]).filter(n=>n!==name && n!==name0);
       commit(next, msg, true);
+      if (isNewItem && !pickedEmoji && !EMO[name]) autoEmoji(name);
     };
   };
   sheet('', draw);
@@ -270,67 +349,31 @@ function numWheel(host, values, value, fmt, onChange){
     if (v!==cur){ cur=v; onChange(v); }
   }, 120); });
 }
-/* 새 재료 */
-function openNewIngredient(){
-  const cats = Object.keys(D.CATEGORIES); let cur = cats[0];
-  const draw = (el) => {
-    el.innerHTML = `<h3>＋ 새 재료</h3><div class="opt">${cats.map(c=>`<button data-c="${esc(c)}" class="${c===cur?'on':''}">${esc(c)}</button>`).join('')}</div>
-    <div class="chips" style="margin-top:12px">${D.CATEGORIES[cur].map(n=>`<button class="chip" data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div>
-    <div class="lbl">찾는 게 없으면</div><div class="row"><input class="inp" id="typed" placeholder="재료 이름 입력" style="flex:2"><button class="act g" id="ok" style="flex:1">다음</button></div>`;
-    el.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{cur=b.dataset.c; draw(el);});
-    el.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>openAddSheet(b.dataset.n));
-    $('#ok',el).onclick=()=>{ const v=$('#typed',el).value.trim(); if (v) openAddSheet(v); };
-  };
-  sheet('', draw);
-}
 /* 영수증 */
-const ALL_INGS = Object.values(D.CATEGORIES).flat();
+const ALL_INGS = () => [...new Set([...Object.keys(S.items), ...Object.values(D.KNOWN).flat()])];
 async function readReceipt(file){
   sheet(`<h3>📷 영수증 읽는 중…</h3><p style="font-size:18px"><span class="spin"></span>&nbsp; 식재료만 골라내고 있어요</p>`);
   let items = null;
   try {
     const prompt = `이 마트 영수증 사진에서 "식재료(먹는 것)"만 골라줘. 휴지, 세제, 봉투값, 생활용품, 할인·합계 줄은 모두 빼.
-영수증 줄임말은 일반적인 재료 이름으로 바꿔. 가능하면 이 목록의 이름을 그대로 써: ${ALL_INGS.join(', ')}.
+영수증 줄임말은 일반적인 재료 이름으로 바꿔. 가능하면 이 목록의 이름을 그대로 써: ${ALL_INGS().join(', ')}.
+분류(cat)는 다음 중 하나: ${D.CATS.map(c=>c.id+'='+c.name).join(', ')}. 이모지(emoji)는 재료에 어울리는 음식 이모지 1개.
 수량(count)은 산 개수. 단위(unit)는 개/팩/봉지/단/모/통/병 중 하나.
-JSON 배열만 답해: [{"name":"돼지고기","count":1,"unit":"팩","raw":"국내산돈앞다리"}]. 식재료가 없으면 [].`;
+JSON 배열만 답해: [{"name":"돼지고기","count":1,"unit":"팩","raw":"국내산돈앞다리","cat":"meat","emoji":"🥩"}]. 식재료가 없으면 [].`;
     const text = await Cloud.gemini(prompt, file);
     items = L.parseAiJson(text);
     if (!Array.isArray(items)) { sheet(`<h3>영수증을 못 읽었어요</h3><p style="font-size:17px">사진을 조금 더 밝고 반듯하게 다시 찍어 주세요.</p><div class="row"><button class="act" id="x">닫기</button></div>`, el=>$('#x',el).onclick=closeSheet); return; }
   } catch(e) {
     sheet(`<h3>영수증을 읽지 못했어요</h3><p style="font-size:17px">${esc(aiError(e))}</p><div class="row"><button class="act" id="x">닫기</button></div>`, el=>$('#x',el).onclick=closeSheet); return;
   }
-  items = items.filter(i=>i && typeof i.name==='string' && i.name.trim()).map(i=>({name:i.name.trim().slice(0,20), count:Math.max(1,Math.min(99,parseInt(i.count)||1)), unit:['개','팩','봉지','단','모','통','병'].includes(i.unit)?i.unit:'개', raw:String(i.raw||'').slice(0,30), on:true, storage:'fridge'}));
+  items = items.filter(i=>i && typeof i.name==='string' && i.name.trim()).map(i=>({name:i.name.trim().slice(0,20), count:Math.max(1,Math.min(99,parseInt(i.count)||1)), unit:['개','팩','봉지','단','모','통','병'].includes(i.unit)?i.unit:'개', raw:String(i.raw||'').slice(0,30), cat: CAT[i.cat] ? i.cat : null, emoji: typeof i.emoji==='string' ? [...i.emoji].slice(0,2).join('') : '', on:true, storage:'fridge'}));
   if (!items.length) { sheet(`<h3>식재료를 못 찾았어요</h3><p style="font-size:17px">영수증에 먹는 재료가 없거나 글씨가 잘 안 보여요.</p><div class="row"><button class="act" id="x">닫기</button></div>`, el=>$('#x',el).onclick=closeSheet); return; }
   const overlap = new Set(items.map(i=>i.name).filter(n=>S.recentBought.includes(n))).size;
   const n = new Set(items.map(i=>i.name)).size;
-  commit(L.receiptToBought(S, items), `영수증 재료 ${n}개를 장 본 재료에 합쳤어요${overlap?` · 겹친 ${overlap}개는 하나로`:''}`, true);
-}
-
-/* ---------- 재료 사용 ---------- */
-function useHTML(){
-  const inv = L.inventory(S, todayIso());
-  return top('use') + `<div class="hint">꺼낸 재료를 눌러 주세요</div>` + fridgeHTML(inv, 'use');
-}
-function mountUse(){
-  app.querySelectorAll('[data-use]').forEach(b=>b.onclick=()=>{
-    const name=b.dataset.use; const it=L.inventory(S,todayIso()).find(i=>i.name===name);
-    const u = it.unitLabel;
-    sheet(`<h3>${emo(name)} ${esc(name)} <span style="color:var(--sub);font-size:18px">${it.total}${esc(u)} 남음</span></h3>
-      <div class="list" style="margin-bottom:14px">${it.lots.sort((a,b)=>a.expiry<b.expiry?-1:1).map(l=>`<div class="item"><span class="dot ${L.statusOf(l.expiry,todayIso())}"></span><div class="nm">${l.count}${esc(l.unitLabel)}${l.unitAmount?` (${l.unitAmount}g씩)`:''}<small>${STORE[l.storage]} · ${fmtD(l.expiry)}까지</small></div></div>`).join('')}</div>
-      <div class="lbl">사용량 (휠을 굴려 고르기)</div>
-      <div class="porow"><div id="uw"></div><button class="act g" id="one" style="flex:1"></button></div>
-      <div class="row" style="margin-top:10px"><button class="act" id="all">다 씀</button></div>
-      <div class="note">유통기한이 빠른 것부터 빠져요.</div>`, el=>{
-      let n = 1;
-      const g = it.unitAmount ? ` (${it.unitAmount}g씩)` : '';
-      const order = it.lots.slice().sort((a,b)=>a.expiry<b.expiry?-1:1).flatMap(l=>Array(l.count).fill(l.unitAmount||0));
-      const lab = () => { const gsum = order.slice(0,n).reduce((a,b)=>a+b,0); $('#one',el).textContent = `${n}${u}${gsum?` · ${gsum}g`:''} 사용`; };
-      numWheel($('#uw',el), Array.from({length:it.total},(_,i)=>i+1), 1, v=>`${v}${u}`, v=>{ n=v; lab(); });
-      lab();
-      $('#one',el).onclick=()=>commit(L.useN(S,name,n), `${name} ${n}${u} 사용했어요`, true);
-      $('#all',el).onclick=()=>commit(L.useAll(S,name), `${name} 다 씀 · 장보기에 올렸어요`, true);
-    });
-  });
+  let nx = L.receiptToBought(S, items);
+  for (const it of items) if (!nx.items[it.name]) nx = L.setItem(nx, it.name, { cat: it.cat || D.categoryOf(it.name) || 'etc', ...(it.emoji && !/[A-Za-z0-9가-힣]/.test(it.emoji) && !EMO[it.name] ? {emoji:it.emoji} : {}) });
+  commit(nx, `영수증 재료 ${n}개를 장 본 재료에 합쳤어요${overlap?` · 겹친 ${overlap}개는 하나로`:''}`, true);
+  go('add', { cat: sub.cat });
 }
 
 /* ---------- 재료 현황 + 장보기 ---------- */
@@ -338,8 +381,13 @@ function statusHTML(){
   const tab = view==='shop' ? 'shop' : 'inv';
   let body = '';
   if (tab==='inv'){
-    const inv = L.inventory(S, todayIso());
-    body = `<div class="bhead" style="margin:-4px 4px 12px"><div class="legend" style="margin:0">${editStatus?'<span style="color:var(--pinkd)">재료를 눌러 수량·유통기한·보관을 고치거나 ✕로 지워요</span>':'<span><i class="lg ok"></i>여유</span><span><i class="lg soon"></i>임박 (2일 이내)</span><span><i class="lg expired"></i>지남</span>'}</div><button class="bedit${editStatus?' on':''}" id="sedit">${editStatus?'완료':'편집'}</button></div>` + fridgeHTML(inv, 'info', editStatus);
+    const all = L.inventory(S, todayIso());
+    const cur = sub.cat || 'all';
+    const inv = cur==='all' ? all : all.filter(i=>catOf(i.name)===cur);
+    const soonN = all.filter(i=>i.status==='soon').length, expN = all.filter(i=>i.status==='expired').length;
+    body = catBar(cur, countBy(all.map(i=>i.name)), false)
+    + ((soonN||expN) && !editStatus ? `<div class="alerts">${expN?`<span class="al exp">⛔ 지남 ${expN}</span>`:''}${soonN?`<span class="al soon">⚠ 임박 ${soonN}</span>`:''}<em>재료를 눌러 쓰거나 버려 주세요</em></div>` : '')
+    + `<div class="bhead" style="margin:-4px 4px 12px"><div class="legend" style="margin:0">${editStatus?'<span style="color:var(--pinkd)">재료를 눌러 이름·이모지·분류·묶음을 고치거나 ✕로 지워요</span>':'<span><i class="lg ok"></i>여유</span><span><i class="lg soon"></i>임박 (2일 이내)</span><span><i class="lg expired"></i>지남</span>'}</div><button class="bedit${editStatus?' on':''}" id="sedit">${editStatus?'완료':'편집'}</button></div>` + fridgeHTML(inv, 'info', editStatus);
   } else {
     const st = sub.shop || 'used';
     S.shopping.extra = S.shopping.extra || [];
@@ -349,43 +397,74 @@ function statusHTML(){
     const checked = new Set(S.shopping.checked || []);
     const allNames = new Set([...S.shopping.used.map(u=>u.name), ...S.shopping.extra, ...S.shopping.needed.flatMap(g=>g.items)]);
     const nChecked = [...checked].filter(n=>allNames.has(n)).length;
+    const cur = sub.cat || 'all';
+    const inCat = (n) => cur==='all' || catOf(n)===cur;
+    const shopNames = st==='used' ? [...S.shopping.used.map(u=>u.name), ...S.shopping.extra] : S.shopping.needed.flatMap(g=>g.items);
     const line = (buy, del, name, info) => `<button class="mrow${checked.has(name.label)?' done':''}" data-chk="${esc(name.label)}" data-dk="${del}" data-dv="${esc(name.key)}" data-info="${esc(info)}" aria-label="${esc(name.label)} 샀어요"><span class="mchk"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
       <span class="me">${emo(name.label)}</span><span class="mnm">${esc(name.label)}</span></button>`;
     let lst = '';
     if (st==='used'){
-      const rows = [...S.shopping.used.map(u=>({k:'u',name:u.name,info:`${fmtD(u.date)}에 다 씀`})), ...S.shopping.extra.map(x=>({k:'x',name:x,info:'직접 적음'}))];
+      const rows = [...S.shopping.used.map(u=>({k:'u',name:u.name,info:`${fmtD(u.date)}에 다 씀`})), ...S.shopping.extra.map(x=>({k:'x',name:x,info:'직접 적음'}))].filter(r=>inCat(r.name));
       lst = rows.length ? `<div class="mgrid">${rows.map(r=>line('buy','del',{key:`${r.k}|${r.name}`,label:r.name}, r.info)).join('')}</div>`
-        : `<div class="mempty">🦝 다 쓴 재료가 없어요</div>`;
+        : `<div class="mempty">🦝 ${cur==='all'?'다 쓴 재료가 없어요':'이 분류엔 없어요'}</div>`;
       lst += `<button class="madd" id="addExtra">${ico('plus')} 살 것 직접 적기</button>`;
     } else {
       lst = S.shopping.needed.length ? S.shopping.needed.map((g,gi)=>{ const r = findRecipe(g.recipe);
-        return `<div class="mgrp">${esc(r&&r.emoji||'🍳')} ${esc(g.recipe)} 만들 재료</div>` + `<div class="mgrid">${g.items.map(n=>line('nbuy','ndel',{key:`${gi}|${n}`,label:n}, `${g.recipe}용`)).join('')}</div>`; }).join('')
+        if (!g.items.some(inCat)) return '';
+        return `<div class="mgrp">${esc(r&&r.emoji||'🍳')} ${esc(g.recipe)} 만들 재료</div>` + `<div class="mgrid">${g.items.filter(inCat).map(n=>line('nbuy','ndel',{key:`${gi}|${n}`,label:n}, `${g.recipe}용`)).join('')}</div>`; }).join('')
         : `<div class="mempty">🍳 추천 요리에서 <b>[추천요리 필요에 담기]</b>를<br>누르면 여기에 모여요</div>`;
     }
     body = `<div class="seg"><button data-shop="used" class="${st==='used'?'on':''}">다 쓴 재료<i>${usedN}</i></button><button data-shop="need" class="${st==='need'?'on':''}">추천요리 필요<i>${needN}</i></button></div>
+    ${catBar(cur, countBy(shopNames), false)}
     <div class="memo"><div class="mhead"><b>🛒 장보기 메모</b><span>${d.getMonth()+1}월 ${d.getDate()}일</span></div>${lst}</div>
     <div class="mhelp"><span><i class="mini on"></i>누르면 체크</span><span>길게 누르면 지우기</span></div>
+    <button class="wastebtn" id="waste">🗑 자주 버린 재료 보기${(S.waste||[]).length?` <i>${L.wasteRanking(S).length}</i>`:''}</button>
     <div class="row" style="margin-top:16px"><button class="act g fin" id="finish" ${nChecked?'':'disabled'}>${ico('cart')} 장보기 완료${nChecked?` · 체크한 ${nChecked}개 재료 넣기로`:''}</button></div>
     ${nChecked?'':'<div class="note" style="margin-top:-6px">산 재료를 체크한 뒤 눌러 주세요</div>'}`;
   }
   return top(view) + body;
 }
-function openInfo(name){
-  const it=L.inventory(S,todayIso()).find(i=>i.name===name); if(!it) return;
-  sheet(`<h3>${emo(name)} ${esc(name)} <span style="color:var(--sub);font-size:18px">${it.total}${esc(it.unitLabel)}</span></h3>
-    <div class="list" style="margin:10px 0 0">${it.lots.slice().sort((a,b)=>a.expiry<b.expiry?-1:1).map(l=>{const st=L.statusOf(l.expiry,todayIso());return `<div class="item"><span class="dot ${st}"></span><div class="nm">${l.count}${esc(l.unitLabel)}${l.unitAmount?` (${l.unitAmount}g씩)`:''}<small>${STORE[l.storage]} · ${fmtD(l.expiry)}까지</small></div><span class="dd ${st}">${ddTxt(L.diffDays(todayIso(),l.expiry))}</span></div>`}).join('')}</div>
-    <div class="row dock"><button class="act w" id="x">닫기</button><button class="act g" id="u">${ico('use')} 꺼내 쓰기</button></div>`, el=>{
-    $('#x',el).onclick=closeSheet; $('#u',el).onclick=()=>{ closeSheet(); go('use'); setTimeout(()=>{ const b=app.querySelector(`[data-use="${CSS.escape(name)}"]`); if(b) b.click(); },50); };
-  });
-}
-/* 재료 현황 편집: 묶음별 수정 */
-function openLots(name){
-  const it=L.inventory(S,todayIso()).find(i=>i.name===name); if(!it){ closeSheet(); return; }
+function findInv(key){ const [n,st]=key.split('|'); return L.inventory(S,todayIso()).find(i=>i.name===n && i.storage===st); }
+const lotLine = (l) => `${l.unitAmount?`${l.unitAmount}g`:''}${l.unitAmount?' × ':''}${l.count}${esc(l.unitLabel)}`;
+/* 재료 현황: 묶음(봉지)마다 골라서 사용·버림 */
+function openInfo(key){
+  const it=findInv(key); if(!it){ closeSheet(); return; }
+  const name=it.name;
   const lots = it.lots.slice().sort((a,b)=>a.expiry<b.expiry?-1:1);
-  sheet(`<h3>${emo(name)} ${esc(name)} 고치기</h3><div class="note" style="text-align:left;margin:0 0 10px">고칠 묶음을 눌러 주세요</div>
-    <div class="list">${lots.map(l=>{const st=L.statusOf(l.expiry,todayIso());return `<button class="item" data-lot="${l.id}" style="text-align:left;width:100%"><span class="dot ${st}"></span><div class="nm">${l.count}${esc(l.unitLabel)}${l.unitAmount?` (${l.unitAmount}g씩)`:''}<small>${STORE[l.storage]} · ${fmtD(l.expiry)}까지</small></div><span style="color:var(--pinkd);font-weight:800;font-size:15px">수정 ›</span></button>`}).join('')}</div>
+  let pick = lots[0].id, n = 1;
+  const draw = (el) => {
+    const lot = lots.find(l=>l.id===pick) || lots[0]; if (n>lot.count) n=lot.count;
+    el.innerHTML = `<h3>${emo(name)} ${esc(name)} <span style="color:var(--sub);font-size:17px">${STORE_ICON[it.storage]} ${STORE[it.storage]} · ${it.total}${esc(it.unitLabel)}</span></h3>
+    <div class="lbl" style="margin-top:6px">${lots.length>1?'꺼낼 묶음을 골라 주세요':'묶음'}</div>
+    <div class="lots">${lots.map(l=>{const st=L.statusOf(l.expiry,todayIso());return `<button class="lotb ${st}${l.id===lot.id?' on':''}" data-lot="${l.id}"><span class="lw">${l.unitAmount?`${l.unitAmount}<small>g</small>`:`${l.count}<small>${esc(l.unitLabel)}</small>`}</span><span class="lc">${l.unitAmount?`${l.count}${esc(l.unitLabel)} · `:''}${fmtD(l.expiry)}까지</span><span class="dd ${st}">${st==='expired'?'지남':ddTxt(L.diffDays(todayIso(),l.expiry))}</span></button>`}).join('')}</div>
+    ${lot.count>1?`<div class="blk"><div class="lbl">몇 ${esc(lot.unitLabel)}?</div><div class="porow"><div id="cw"></div></div></div>`:''}
+    ${it.total>1?`<button class="linkb" id="all">${STORE[it.storage]}의 ${esc(name)} 전부 다 썼어요</button>`:''}
+    <div class="row dock three"><button class="act w" id="x">닫기</button><button class="act bad" id="dis">🗑 버림</button><button class="act g" id="use">${ico('use')} 사용</button></div>`;
+    el.querySelectorAll('[data-lot]').forEach(b=>b.onclick=()=>{ pick=+b.dataset.lot; n=1; draw(el); });
+    if (lot.count>1) numWheel($('#cw',el), Array.from({length:lot.count},(_,i)=>i+1), n, v=>v+lot.unitLabel, v=>{ n=v; });
+    $('#x',el).onclick=closeSheet;
+    const left = (next) => next.lots.some(l=>l.name===name && l.storage===it.storage);
+    $('#use',el).onclick=()=>{ const next=L.useLot(S, lot.id, n); const lf=left(next); commit(next, `${name} ${lotLine({...lot,count:n})} 사용했어요`, true); if (lf) openInfo(key); };
+    $('#dis',el).onclick=()=>{ const next=L.discardLot(S, lot.id, n, todayIso()); const lf=left(next); commit(next, `${name} ${lotLine({...lot,count:n})} 버렸어요 (기록돼요)`, true); if (lf) openInfo(key); };
+    if ($('#all',el)) $('#all',el).onclick=()=>confirmBox(`${STORE[it.storage]}의 ${name}을(를) 다 쓴 걸로 할까요?`, '다 썼어요', ()=>{ let next=S; for (const l of lots) next=L.useLot(next, l.id, l.count); commit(next, `${name} 다 썼어요`, true); });
+  };
+  sheet('', draw);
+}
+/* 재료 현황 편집: 이름·이모지·분류 + 묶음별 수정 */
+function openLots(key){
+  const it=findInv(key); if(!it){ closeSheet(); return; }
+  const name=it.name;
+  const lots = it.lots.slice().sort((a,b)=>a.expiry<b.expiry?-1:1);
+  sheet(`<div class="ihead"><button class="emob" id="emob" aria-label="이모지 바꾸기">${emo(name)}</button><h3 style="margin:0;flex:1">${esc(name)}</h3><button class="act w" id="ren" style="flex:0 0 auto;min-width:0;min-height:44px;padding:8px 14px;font-size:15px">✏️ 이름</button></div>
+    <div class="lbl">분류</div><div class="opt small">${D.CATS.map(c=>`<button data-c="${c.id}" class="${catOf(name)===c.id?'on':''}">${c.emoji} ${c.name}</button>`).join('')}</div>
+    <div class="lbl" style="margin-top:12px">묶음 고치기</div>
+    <div class="list">${lots.map(l=>{const st=L.statusOf(l.expiry,todayIso());return `<button class="item" data-lot="${l.id}" style="text-align:left;width:100%"><span class="dot ${st}"></span><div class="nm">${lotLine(l)}<small>${STORE[l.storage]} · ${fmtD(l.expiry)}까지</small></div><span style="color:var(--pinkd);font-weight:800;font-size:15px">수정 ›</span></button>`}).join('')}</div>
     <div class="row dock"><button class="act w" id="x">닫기</button></div>`, el=>{
     $('#x',el).onclick=closeSheet;
+    $('#emob',el).onclick=()=>pickEmoji(emo(name), e=>{ S=L.setItem(S,name,{emoji:e}); save(); render(); openLots(key); toast(`${name} 이모지를 바꿨어요`); });
+    $('#ren',el).onclick=()=>askName(name, catOf(name), v=>{ if (v===name) return openLots(key);
+      commit(L.renameItem(S,name,v), `${name} → ${v} 이름을 바꿨어요`, true); openLots(v+'|'+it.storage); }, ()=>openLots(key));
+    el.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{ S=L.setItem(S,name,{cat:b.dataset.c}); save(); render(); openLots(key); toast(`${name} → ${CAT[b.dataset.c].name}`); });
     el.querySelectorAll('[data-lot]').forEach(b=>b.onclick=()=>openLotEdit(name, +b.dataset.lot));
   });
 }
@@ -409,14 +488,22 @@ function openLotEdit(name, id){
   const b2 = (el) => { const d=$('#del',el); if (d.dataset.sure) return true; d.dataset.sure='1'; d.textContent='한 번 더 누르면 지워요'; return false; };
   sheet('', draw);
 }
+function openWaste(){
+  const r = L.wasteRanking(S);
+  sheet(`<h3>🗑 자주 버린 재료</h3><div class="note" style="text-align:left;margin:0 0 10px">다음 장보기 땐 조금만 사 볼까요?</div>
+    ${r.length ? `<div class="list">${r.map((w,i)=>`<div class="item"><span class="wrank">${i+1}</span><span class="je" style="font-size:28px">${emo(w.name)}</span><div class="nm">${esc(w.name)}<small>마지막 ${fmtD(w.last)} · 모두 ${w.total}${esc(w.unitLabel||'')}</small></div><span class="wtimes">${w.times}번</span></div>`).join('')}</div>`
+      : `<div class="empty" style="padding:24px 10px">아직 버린 재료가 없어요 👍</div>`}
+    <div class="row dock"><button class="act w" id="x">닫기</button></div>`, el=>{ $('#x',el).onclick=closeSheet; });
+}
 function bought(next, name){ next.recentBought = [name, ...(next.recentBought||[]).filter(n=>n!==name)]; return next; }
 function mountStatus(){
-  app.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>go('status',{tab:b.dataset.tab}));
+  mountCatBar();
+  const wb=$('#waste'); if (wb) wb.onclick=openWaste;
   app.querySelectorAll('[data-info]').forEach(b=>b.onclick=()=> editStatus ? openLots(b.dataset.info) : openInfo(b.dataset.info));
   const se=$('#sedit'); if (se) se.onclick=()=>{ editStatus=!editStatus; render(); };
-  app.querySelectorAll('[data-rmi]').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); const n=b.dataset.rmi; confirmBox(`${n}을(를) 냉장고에서 지울까요?`, '지우기', ()=>commit(L.removeItem(S,n), `${n} 지웠어요 (장보기에는 안 올라가요)`, true)); });
-  app.querySelectorAll('[data-shop]').forEach(b=>b.onclick=()=>go('shop',{shop:b.dataset.shop}));
-  const keep = () => ({shop:sub.shop||'used'});
+  app.querySelectorAll('[data-rmi]').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); const [n,stg]=b.dataset.rmi.split('|'); confirmBox(`${STORE[stg]}의 ${n}을(를) 지울까요?`, '지우기', ()=>commit(L.removeItemAt(S,n,stg), `${n} 지웠어요 (장보기에는 안 올라가요)`, true)); });
+  app.querySelectorAll('[data-shop]').forEach(b=>b.onclick=()=>go('shop',{shop:b.dataset.shop, cat:sub.cat}));
+  const keep = () => ({shop:sub.shop||'used', cat:sub.cat||'all'});
   const rm = (k, name) => { const n=JSON.parse(JSON.stringify(S)); if(k==='u') n.shopping.used=n.shopping.used.filter(u=>u.name!==name); else n.shopping.extra=n.shopping.extra.filter(x=>x!==name); return n; };
   const nrm = (gi, name) => { const n=JSON.parse(JSON.stringify(S)); const g=n.shopping.needed[gi]; g.items=g.items.filter(x=>x!==name); if(!g.items.length) n.shopping.needed.splice(gi,1); return n; };
   const after = (next,msg,undo) => { const s=keep(); commit(next,msg,undo); sub=s; render(); };
@@ -575,7 +662,6 @@ function render(){
   if (view==='login'){ app.innerHTML=loginHTML(); mountLogin(); }
   else if (view==='home'){ app.innerHTML=homeHTML(); tick(); $('#logout').onclick=()=>confirmBox('로그아웃할까요?','로그아웃',()=>Cloud.logout()); const f=$('#fam'); if (f) f.onclick=openFamily; }
   else if (view==='add'){ app.innerHTML=addHTML()+navHTML(); mountAdd(); }
-  else if (view==='use'){ app.innerHTML=useHTML()+navHTML(); mountUse(); }
   else if (view==='status' || view==='shop'){ app.innerHTML=statusHTML()+navHTML(); mountStatus(); }
   else if (view==='recipe'){ app.innerHTML=recipeHTML()+navHTML(); mountRecipe(); }
 }

@@ -1,28 +1,49 @@
 // 구리네 냉장고 — 기본 데이터
 (function (root) {
-  const CATEGORIES = {
-    '🥬 채소': ['대파', '양파', '감자', '당근', '애호박', '배추', '양배추', '무', '시금치', '콩나물', '숙주', '버섯', '팽이버섯', '고추', '청양고추', '오이', '상추', '깻잎', '브로콜리', '파프리카', '토마토', '마늘', '부추'],
-    '🥩 육류': ['돼지고기', '삼겹살', '목살', '소고기', '다진고기', '닭고기', '닭가슴살', '베이컨', '햄', '소시지'],
-    '🐟 수산': ['고등어', '연어', '오징어', '새우', '조개', '바지락', '어묵', '참치캔', '멸치', '김'],
-    '🥛 유제품': ['우유', '치즈', '버터', '요거트', '생크림'],
-    '🥚 계란·두부': ['계란', '두부', '순두부'],
-    '🍜 면·밥': ['쌀', '라면', '국수', '스파게티면', '떡', '떡국떡', '만두', '식빵'],
-    '🧂 양념': ['고추장', '된장', '김치', '굴소스', '케첩', '마요네즈', '카레가루', '토마토소스', '맛술', '식초', '올리고당'],
-    '🍎 기타': ['사과', '바나나', '귤', '딸기', '포도'],
+  // 분류 (화면에 보이는 탭). 양념은 따로 두지 않고 '항상 있음'으로 봄
+  const CATS = [
+    { id: 'meat', name: '육류', emoji: '🥩' },
+    { id: 'processed', name: '햄·가공육', emoji: '🌭' },
+    { id: 'sea', name: '수산', emoji: '🐟' },
+    { id: 'veg', name: '채소', emoji: '🥬' },
+    { id: 'mushroom', name: '버섯', emoji: '🍄' },
+    { id: 'fruit', name: '과일', emoji: '🍎' },
+    { id: 'egg', name: '계란·두부', emoji: '🥚' },
+    { id: 'dairy', name: '유제품', emoji: '🥛' },
+    { id: 'grain', name: '쌀·면·빵', emoji: '🍚' },
+    { id: 'frozen', name: '냉동·간편식', emoji: '🥟' },
+    { id: 'side', name: '반찬', emoji: '🍱' },
+    { id: 'drink', name: '음료', emoji: '🥤' },
+    { id: 'etc', name: '기타', emoji: '📦' },
+  ];
+
+  // 화면에는 안 보이는 사전: 기존 재료·영수증·레시피 재료를 분류할 때만 씀
+  const KNOWN = {
+    meat: ['돼지고기', '삼겹살', '목살', '앞다리살', '소고기', '등심', '안심', '차돌박이', '소불고기', '불고기', '다진고기', '닭고기', '닭가슴살', '닭다리', '오리고기'],
+    processed: ['베이컨', '햄', '소시지', '스팸', '어묵', '맛살'],
+    sea: ['고등어', '연어', '오징어', '새우', '조개', '바지락', '참치캔', '멸치', '김', '미역', '굴', '갈치', '꽁치', '낙지', '쭈꾸미'],
+    veg: ['대파', '쪽파', '양파', '감자', '고구마', '당근', '애호박', '호박', '배추', '양배추', '무', '시금치', '콩나물', '숙주', '고추', '청양고추', '오이', '상추', '깻잎', '브로콜리', '파프리카', '피망', '토마토', '방울토마토', '마늘', '부추', '가지', '양상추', '생강', '미나리', '열무'],
+    mushroom: ['버섯', '팽이버섯', '새송이버섯', '표고버섯', '느타리버섯', '양송이버섯'],
+    fruit: ['사과', '바나나', '귤', '딸기', '포도', '배', '오렌지', '키위', '레몬', '블루베리', '수박', '참외', '복숭아', '감', '아보카도'],
+    egg: ['계란', '메추리알', '두부', '순두부', '연두부'],
+    dairy: ['우유', '치즈', '버터', '요거트', '생크림', '두유'],
+    grain: ['쌀', '현미', '라면', '국수', '소면', '우동면', '스파게티면', '떡', '떡국떡', '떡볶이떡', '식빵', '빵', '밀가루', '부침가루', '튀김가루'],
+    frozen: ['만두', '냉동만두', '돈까스', '치킨너겟', '냉동볶음밥', '피자', '아이스크림'],
+    side: ['김치', '깍두기', '총각김치', '파김치', '진미채', '진미채볶음', '멸치볶음', '콩자반', '장조림', '무생채', '시금치나물', '어묵볶음', '김자반', '젓갈'],
+    drink: ['주스', '탄산수', '콜라', '사이다', '맥주', '커피', '생수', '오렌지주스'],
   };
+  // 예전 버전 분류 (앱 업데이트 전 데이터 옮길 때만)
+  const CATEGORIES = Object.fromEntries(CATS.map((c) => [c.emoji + ' ' + c.name, KNOWN[c.id] || []]));
 
-  const BASIC_SEASONINGS = ['소금', '설탕', '간장', '식용유', '참기름', '후추', '고춧가루', '다진마늘'];
+  // 양념·소스는 장 볼 대상에서 빼고 추천 계산에서도 '항상 있음'
+  const BASIC_SEASONINGS = ['소금', '설탕', '간장', '식용유', '참기름', '들기름', '후추', '고춧가루', '다진마늘', '고추장', '된장', '쌈장', '굴소스', '케첩', '마요네즈', '카레가루', '토마토소스', '맛술', '식초', '올리고당', '물엿', '꿀', '참깨', '머스타드', '스테이크소스', '데리야끼소스', '액젓', '멸치액젓'];
 
-  // 일 수. '#분류'는 분류 기본값.
+  // 일 수. '#분류id'는 분류 기본값.
   const EXPIRY_DAYS = {
-    '#🥬 채소': { fridge: 7, freezer: 30 },
-    '#🥩 육류': { fridge: 3, freezer: 30 },
-    '#🐟 수산': { fridge: 2, freezer: 30 },
-    '#🥛 유제품': { fridge: 10, freezer: 30 },
-    '#🥚 계란·두부': { fridge: 7, freezer: 30 },
-    '#🍜 면·밥': { fridge: 7, freezer: 60 },
-    '#🧂 양념': { fridge: 90, freezer: 180 },
-    '#🍎 기타': { fridge: 7, freezer: 30 },
+    '#meat': { fridge: 3, freezer: 30 }, '#processed': { fridge: 14, freezer: 60 }, '#sea': { fridge: 2, freezer: 30 },
+    '#veg': { fridge: 7, freezer: 30 }, '#mushroom': { fridge: 5, freezer: 30 }, '#fruit': { fridge: 7, freezer: 30 },
+    '#egg': { fridge: 7, freezer: 30 }, '#dairy': { fridge: 10, freezer: 30 }, '#grain': { fridge: 7, freezer: 60 },
+    '#frozen': { fridge: 3, freezer: 90 }, '#side': { fridge: 14, freezer: 60 }, '#drink': { fridge: 14, freezer: 60 }, '#etc': { fridge: 7, freezer: 30 },
     계란: { fridge: 21, freezer: 30 },
     대파: { fridge: 7, freezer: 60 },
     양파: { fridge: 14, freezer: 60 }, 감자: { fridge: 21, freezer: 30 }, 당근: { fridge: 14, freezer: 30 },
@@ -37,7 +58,11 @@
   };
 
   function categoryOf(name) {
-    for (const [c, list] of Object.entries(CATEGORIES)) if (list.includes(name)) return c;
+    for (const [id, list] of Object.entries(KNOWN)) if (list.includes(name)) return id;
+    if (/고기|살$|갈비|불고기/.test(name)) return 'meat';
+    if (/김치|볶음|조림|나물|무침|장아찌|젓갈/.test(name)) return 'side';
+    if (/버섯/.test(name)) return 'mushroom';
+    if (/주스|우유|두유|음료|커피|차$/.test(name)) return name.includes('우유') ? 'dairy' : 'drink';
     return null;
   }
 
@@ -75,6 +100,6 @@
     r('프렌치토스트', '🍞', ['식빵', '계란', '우유', '버터', '설탕'], ['계란·우유·설탕을 섞어요.', '식빵을 적셔 버터 두른 팬에 구워요.']),
   ];
 
-  const api = { CATEGORIES, BASIC_SEASONINGS, EXPIRY_DAYS, RECIPES, categoryOf };
+  const api = { CATS, KNOWN, CATEGORIES, BASIC_SEASONINGS, EXPIRY_DAYS, RECIPES, categoryOf };
   if (typeof module !== 'undefined') module.exports = api; else root.D = api;
 })(this);

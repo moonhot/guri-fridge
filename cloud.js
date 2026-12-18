@@ -128,8 +128,22 @@ function startHome() {
     if (Cloud.status !== 'ready') Cloud.setStatus('ready');
     if (snap.metadata.hasPendingWrites) return; // 내가 방금 쓴 것
     if (!snap.exists()) { Cloud.emit('state', null); return; }
-    try { Cloud.emit('state', JSON.parse(snap.data().state)); } catch (e) { console.error(e); }
+    let st; try { st = JSON.parse(snap.data().state); } catch (e) { console.error(e); return; }
+    if (!st.items) { backupOld(snap.data()).finally(() => Cloud.emit('state', st)); return; }
+    Cloud.emit('state', st);
   }, (err) => Cloud.setStatus('error', err.message)));
+}
+
+// v2로 바뀌기 전 데이터를 한 번만 그대로 보관 (households/guri-backup-v1)
+let backedUp = false;
+async function backupOld(data) {
+  if (backedUp) return; backedUp = true;
+  try {
+    const ref = doc(db, 'households', cfg.household + '-backup-v1');
+    const ex = await getDocFromServer(ref).catch(() => null);
+    if (ex && ex.exists()) return;
+    await setDoc(ref, { state: data.state, by: data.by || '', at: serverTimestamp(), note: 'v2 업데이트 전 자동 백업' });
+  } catch (e) { console.error('백업 실패', e); }
 }
 
 function startAdmin() {

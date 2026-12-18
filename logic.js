@@ -3,7 +3,7 @@
   const clone = (o) => JSON.parse(JSON.stringify(o));
 
   function emptyState() {
-    return { lots: [], seq: 1, shopping: { used: [], needed: [], extra: [] }, overrides: {}, usage: {}, savedRecipes: [] };
+    return { lots: [], seq: 1, shopping: { used: [], needed: [], extra: [] }, overrides: {}, usage: {}, savedRecipes: [], items: {}, waste: [] };
   }
 
   function daysInMonth(y, m) { return new Date(y, m, 0).getDate(); }
@@ -117,12 +117,97 @@
     return s;
   }
 
+  function removeItemAt(state, name, storage) {
+    const s = clone(state);
+    s.lots = s.lots.filter((l) => !(l.name === name && l.storage === storage));
+    return s;
+  }
+
   function updateLot(state, id, patch) {
     const s = clone(state);
     const lot = s.lots.find((l) => l.id === id);
     if (!lot) return s;
     Object.assign(lot, patch);
     if (!(lot.count > 0)) s.lots = s.lots.filter((l) => l.id !== id);
+    return s;
+  }
+
+  // 고른 묶음(봉지)에서 n개 사용
+  function useLot(state, id, n) {
+    const s = clone(state);
+    const lot = s.lots.find((l) => l.id === id);
+    if (!lot) return s;
+    const k = Math.min(Math.max(1, n | 0), lot.count);
+    lot.count -= k;
+    if (lot.count <= 0) s.lots = s.lots.filter((l) => l.id !== id);
+    s.usage[lot.name] = (s.usage[lot.name] || 0) + 1;
+    markUsedUp(s, lot.name);
+    return s;
+  }
+
+  // 고른 묶음에서 n개 버림 + 기록
+  function discardLot(state, id, n, date) {
+    const lot = state.lots.find((l) => l.id === id);
+    if (!lot) return clone(state);
+    const k = Math.min(Math.max(1, n | 0), lot.count);
+    const s = useLot(state, id, k);
+    s.waste = s.waste || [];
+    s.waste.push({ name: lot.name, count: k, unitLabel: lot.unitLabel, unitAmount: lot.unitAmount || 0, date });
+    return s;
+  }
+
+  function wasteRanking(state) {
+    const m = new Map();
+    for (const w of state.waste || []) {
+      const r = m.get(w.name) || { name: w.name, times: 0, total: 0, unitLabel: w.unitLabel, last: w.date };
+      r.times += 1; r.total += w.count; if (w.date > r.last) r.last = w.date;
+      m.set(w.name, r);
+    }
+    return [...m.values()].sort((a, b) => b.times - a.times || (a.last < b.last ? 1 : -1));
+  }
+
+  // 재료 등록부: { 이름: { cat, emoji } }
+  function setItem(state, name, patch) {
+    const s = clone(state);
+    s.items = s.items || {};
+    s.items[name] = { ...(s.items[name] || {}), ...patch };
+    return s;
+  }
+
+  function migrate(state, catOf) {
+    const s = clone(state);
+    s.items = s.items || {};
+    s.waste = s.waste || [];
+    const names = new Set([
+      ...s.lots.map((l) => l.name),
+      ...(s.shopping.used || []).map((u) => u.name),
+      ...(s.shopping.extra || []),
+      ...(s.shopping.needed || []).flatMap((g) => g.items),
+      ...(s.recentBought || []),
+    ]);
+    for (const n of names) if (!s.items[n]) s.items[n] = { cat: (catOf && catOf(n)) || 'etc' };
+    return s;
+  }
+
+  function renameItem(state, from, to) {
+    if (!to || from === to) return clone(state);
+    const s = clone(state);
+    const sw = (x) => (x === from ? to : x);
+    s.lots.forEach((l) => { if (l.name === from) l.name = to; });
+    s.items = s.items || {};
+    if (s.items[from]) { s.items[to] = { ...s.items[from], ...(s.items[to] || {}) }; delete s.items[from]; }
+    if (s.usage[from] != null) { s.usage[to] = (s.usage[to] || 0) + s.usage[from]; delete s.usage[from]; }
+    for (const k of Object.keys(s.overrides || {})) {
+      const [n, st] = k.split('|');
+      if (n === from) { s.overrides[to + '|' + st] = s.overrides[k]; delete s.overrides[k]; }
+    }
+    s.shopping.used.forEach((u) => { u.name = sw(u.name); });
+    s.shopping.extra = (s.shopping.extra || []).map(sw);
+    s.shopping.checked = (s.shopping.checked || []).map(sw);
+    (s.shopping.needed || []).forEach((g) => { g.items = g.items.map(sw); });
+    s.recentBought = (s.recentBought || []).map(sw);
+    if (s.boughtInfo && s.boughtInfo[from]) { s.boughtInfo[to] = s.boughtInfo[from]; delete s.boughtInfo[from]; }
+    (s.waste || []).forEach((w) => { w.name = sw(w.name); });
     return s;
   }
 
@@ -142,12 +227,12 @@
   function inventory(state, today) {
     const map = new Map();
     for (const l of state.lots) {
-      const k = l.name;
-      if (!map.has(k)) map.set(k, { name: k, total: 0, unitLabel: l.unitLabel, unitAmount: l.unitAmount, storage: l.storage, soonest: l.expiry, lots: [] });
+      const k = l.name + '|' + l.storage;
+      if (!map.has(k)) map.set(k, { name: l.name, total: 0, unitLabel: l.unitLabel, unitAmount: l.unitAmount, storage: l.storage, soonest: l.expiry, lots: [] });
       const it = map.get(k);
       it.total += l.count;
       it.lots.push(l);
-      if (l.expiry < it.soonest) { it.soonest = l.expiry; it.storage = l.storage; }
+      if (l.expiry < it.soonest) it.soonest = l.expiry;
     }
     return [...map.values()]
       .map((it) => ({ ...it, status: statusOf(it.soonest, today), dday: diffDays(today, it.soonest) }))
@@ -220,6 +305,6 @@
     try { return JSON.parse(t.slice(st, end + 1)); } catch (e) { return null; }
   }
 
-  const api = { emptyState, daysInMonth, addDays, diffDays, addLots, toggleChecked, finishShopping, mergeReceipt, combineWithBought, receiptToBought, useOne, useN, useAll, removeItem, updateLot, inventory, defaultExpiry, rememberExpiry, matchRecipes, cooked, addNeeded, parseAiJson, statusOf };
+  const api = { emptyState, daysInMonth, addDays, diffDays, addLots, toggleChecked, finishShopping, mergeReceipt, combineWithBought, receiptToBought, useOne, useN, useAll, removeItem, removeItemAt, updateLot, useLot, discardLot, wasteRanking, setItem, migrate, renameItem, inventory, defaultExpiry, rememberExpiry, matchRecipes, cooked, addNeeded, parseAiJson, statusOf };
   if (typeof module !== 'undefined') module.exports = api; else root.L = api;
 })(this);

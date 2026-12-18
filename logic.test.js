@@ -183,3 +183,65 @@ test('removeItem deletes without adding to used list; updateLot edits or removes
   assert.strictEqual(s.lots.length, 0);
   assert.strictEqual(s.shopping.used.length, 0);
 });
+
+// ---- v2 ----
+const T2 = '2026-12-19';
+function seed() {
+  let s = L.emptyState();
+  s = L.addLots(s, { name: '돼지고기', storage: 'fridge', unitAmount: 0, unitLabel: '팩', count: 1, expiry: '2026-12-21' });
+  s = L.addLots(s, { name: '돼지고기', storage: 'freezer', unitAmount: 200, unitLabel: '봉지', count: 2, expiry: '2027-01-20' });
+  s = L.addLots(s, { name: '소불고기', storage: 'freezer', unitAmount: 300, unitLabel: '봉지', count: 1, expiry: '2027-01-10' });
+  s = L.addLots(s, { name: '소불고기', storage: 'freezer', unitAmount: 450, unitLabel: '봉지', count: 1, expiry: '2027-01-15' });
+  return s;
+}
+
+test('inventory shows the same item in each storage separately', () => {
+  const inv = L.inventory(seed(), T2).filter(i => i.name === '돼지고기');
+  assert.deepStrictEqual(inv.map(i => [i.storage, i.total]).sort(), [['freezer', 2], ['fridge', 1]]);
+});
+
+test('useLot takes from the chosen lot only', () => {
+  let s = seed();
+  const big = s.lots.find(l => l.name === '소불고기' && l.unitAmount === 450);
+  s = L.useLot(s, big.id, 1);
+  assert.deepStrictEqual(s.lots.filter(l => l.name === '소불고기').map(l => l.unitAmount), [300]);
+  assert.strictEqual(s.shopping.used.length, 0);
+  s = L.useLot(s, s.lots.find(l => l.name === '소불고기').id, 5);
+  assert.strictEqual(s.lots.some(l => l.name === '소불고기'), false);
+  assert.deepStrictEqual(s.shopping.used.map(u => u.name), ['소불고기']);
+});
+
+test('discardLot removes, logs waste, and wasteRanking counts it', () => {
+  let s = seed();
+  const id = s.lots.find(l => l.name === '돼지고기' && l.storage === 'fridge').id;
+  s = L.discardLot(s, id, 1, T2);
+  assert.strictEqual(s.waste.length, 1);
+  assert.deepStrictEqual(s.waste[0], { name: '돼지고기', count: 1, unitLabel: '팩', unitAmount: 0, date: T2 });
+  s = L.discardLot(s, s.lots.find(l => l.name === '소불고기').id, 1, '2026-12-20');
+  s = L.discardLot(s, s.lots.find(l => l.name === '돼지고기').id, 1, '2026-12-22');
+  const r = L.wasteRanking(s);
+  assert.deepStrictEqual(r.map(x => [x.name, x.times, x.last]), [['돼지고기', 2, '2026-12-22'], ['소불고기', 1, '2026-12-20']]);
+});
+
+test('migrate fills the registry without overwriting, renameItem renames everywhere', () => {
+  let s = seed();
+  s.items = { 소불고기: { cat: 'meat', emoji: '🥩' } };
+  s.shopping.used.push({ name: '진미채', date: T2 });
+  s = L.migrate(s, (n) => (n === '돼지고기' ? 'meat' : null));
+  assert.deepStrictEqual(s.items['돼지고기'], { cat: 'meat' });
+  assert.deepStrictEqual(s.items['진미채'], { cat: 'etc' });
+  assert.deepStrictEqual(s.items['소불고기'], { cat: 'meat', emoji: '🥩' });
+  s.overrides['소불고기|freezer'] = 40;
+  s = L.renameItem(s, '소불고기', '소불고기(양념)');
+  assert.strictEqual(s.lots.filter(l => l.name === '소불고기(양념)').length, 2);
+  assert.deepStrictEqual(s.items['소불고기(양념)'], { cat: 'meat', emoji: '🥩' });
+  assert.strictEqual(s.items['소불고기'], undefined);
+  assert.strictEqual(s.overrides['소불고기(양념)|freezer'], 40);
+  s = L.setItem(s, '돼지고기', { emoji: '🐖' });
+  assert.deepStrictEqual(s.items['돼지고기'], { cat: 'meat', emoji: '🐖' });
+});
+
+test('removeItemAt removes only that storage', () => {
+  let s = L.removeItemAt(seed(), '돼지고기', 'fridge');
+  assert.deepStrictEqual(s.lots.filter(l => l.name === '돼지고기').map(l => l.storage), ['freezer']);
+});
