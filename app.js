@@ -18,11 +18,12 @@ function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){
 let S = load();
 let undoState = null;
 let editBought = false;
+let editStatus = false;
 
 /* ---------- 공통 ---------- */
 const app = $('#app');
 let view = 'home', sub = {};
-function go(v, opts={}){ view=v; sub=opts; editBought=false; render(); window.scrollTo(0,0); }
+function go(v, opts={}){ view=v; sub=opts; editBought=false; editStatus=false; render(); window.scrollTo(0,0); }
 const IC = {
  add:'<path d="M4 13v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><path d="M12 3v11m-4-4 4 4 4-4"/>',
  use:'<path d="M4 13v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><path d="M12 14V3m-4 4 4-4 4 4"/>',
@@ -116,13 +117,13 @@ const EMO = {계란:'🥚',대파:'🌿',양파:'🧅',감자:'🥔',당근:'�
 const CAT_EMO = {'🥬 채소':'🥬','🥩 육류':'🥩','🐟 수산':'🐟','🥛 유제품':'🥛','🥚 계란·두부':'🥚','🍜 면·밥':'🍚','🧂 양념':'🫙','🍎 기타':'🍎'};
 const emo = (n) => EMO[n] || CAT_EMO[D.categoryOf(n)] || '🍽️';
 const SHELF_ORDER = ['freezer','fridge','room'];
-function fridgeHTML(inv, mode){
+function fridgeHTML(inv, mode, editing){
   return `<div class="fridge">${SHELF_ORDER.map(k=>{
     const its = inv.filter(i=>i.storage===k);
     return `<section class="comp ${k}"><div class="comp-h"><span>${STORE_ICON[k]} ${STORE[k]}</span><em>${its.length}가지</em></div>
-      <div class="shelf">${its.length ? its.map(i=>`<button class="jar ${i.status}" data-${mode}="${esc(i.name)}">
-        ${i.status!=='ok'?`<span class="jt">${ddTxt(i.dday)}</span>`:''}
-        <span class="je">${emo(i.name)}</span><b>${esc(i.name)}</b><small>${i.total}${esc(i.unitLabel)}${mode==='info'?` · ${fmtD(i.soonest)}`:''}</small></button>`).join('') : '<div class="none">비어 있어요</div>'}</div></section>`;
+      <div class="shelf">${its.length ? its.map(i=>`<div class="jarw${editing?' editing':''}"><button class="jar ${i.status}" data-${mode}="${esc(i.name)}">
+        ${i.status!=='ok'&&!editing?`<span class="jt">${ddTxt(i.dday)}</span>`:''}
+        <span class="je">${emo(i.name)}</span><b>${esc(i.name)}</b><small>${i.total}${esc(i.unitLabel)}${mode==='info'?` · ${fmtD(i.soonest)}`:''}</small></button>${editing?`<button class="chipx" data-rmi="${esc(i.name)}" aria-label="${esc(i.name)} 지우기">${ico('x')}</button>`:''}</div>`).join('') : '<div class="none">비어 있어요</div>'}</div></section>`;
   }).join('')}</div>`;
 }
 const DAYS = ['일','월','화','수','목','금','토'];
@@ -338,7 +339,7 @@ function statusHTML(){
   let body = '';
   if (tab==='inv'){
     const inv = L.inventory(S, todayIso());
-    body = `<div class="legend"><span><i class="lg ok"></i>여유</span><span><i class="lg soon"></i>임박 (2일 이내)</span><span><i class="lg expired"></i>지남</span></div>` + fridgeHTML(inv, 'info');
+    body = `<div class="bhead" style="margin:-4px 4px 12px"><div class="legend" style="margin:0">${editStatus?'<span style="color:var(--pinkd)">재료를 눌러 수량·유통기한·보관을 고치거나 ✕로 지워요</span>':'<span><i class="lg ok"></i>여유</span><span><i class="lg soon"></i>임박 (2일 이내)</span><span><i class="lg expired"></i>지남</span>'}</div><button class="bedit${editStatus?' on':''}" id="sedit">${editStatus?'완료':'편집'}</button></div>` + fridgeHTML(inv, 'info', editStatus);
   } else {
     const st = sub.shop || 'used';
     S.shopping.extra = S.shopping.extra || [];
@@ -377,10 +378,43 @@ function openInfo(name){
     $('#x',el).onclick=closeSheet; $('#u',el).onclick=()=>{ closeSheet(); go('use'); setTimeout(()=>{ const b=app.querySelector(`[data-use="${CSS.escape(name)}"]`); if(b) b.click(); },50); };
   });
 }
+/* 재료 현황 편집: 묶음별 수정 */
+function openLots(name){
+  const it=L.inventory(S,todayIso()).find(i=>i.name===name); if(!it){ closeSheet(); return; }
+  const lots = it.lots.slice().sort((a,b)=>a.expiry<b.expiry?-1:1);
+  sheet(`<h3>${emo(name)} ${esc(name)} 고치기</h3><div class="note" style="text-align:left;margin:0 0 10px">고칠 묶음을 눌러 주세요</div>
+    <div class="list">${lots.map(l=>{const st=L.statusOf(l.expiry,todayIso());return `<button class="item" data-lot="${l.id}" style="text-align:left;width:100%"><span class="dot ${st}"></span><div class="nm">${l.count}${esc(l.unitLabel)}${l.unitAmount?` (${l.unitAmount}g씩)`:''}<small>${STORE[l.storage]} · ${fmtD(l.expiry)}까지</small></div><span style="color:var(--pinkd);font-weight:800;font-size:15px">수정 ›</span></button>`}).join('')}</div>
+    <div class="row dock"><button class="act w" id="x">닫기</button></div>`, el=>{
+    $('#x',el).onclick=closeSheet;
+    el.querySelectorAll('[data-lot]').forEach(b=>b.onclick=()=>openLotEdit(name, +b.dataset.lot));
+  });
+}
+function openLotEdit(name, id){
+  const lot = S.lots.find(l=>l.id===id); if(!lot) return;
+  const st = { storage: lot.storage, count: lot.count, expiry: lot.expiry };
+  const draw = (el) => {
+    const keep = el.scrollTop;
+    el.innerHTML = `<h3>${emo(name)} ${esc(name)} <span style="color:var(--sub);font-size:17px">${lot.unitAmount?`${lot.unitAmount}g씩 `:''}묶음 고치기</span></h3>
+    <div class="blk"><div class="lbl"><i>1</i>보관</div><div class="opt" id="o-st">${Object.entries(STORE).map(([k,v])=>`<button data-v="${k}" class="${st.storage===k?'on':''}">${STORE_ICON[k]} ${v}</button>`).join('')}</div></div>
+    <div class="blk"><div class="lbl"><i>2</i>수량</div><div class="porow"><div id="cw"></div></div></div>
+    <div class="blk"><div class="lbl"><i>3</i>유통기한</div><div id="wheel"></div></div>
+    <div class="row dock"><button class="act w" id="del" style="color:var(--bad)">${ico('x')} 이 묶음 지우기</button><button class="act" id="ok">저장</button></div>`;
+    el.scrollTop = keep;
+    el.querySelectorAll('#o-st button').forEach(b=>b.onclick=()=>{ st.storage=b.dataset.v; draw(el); });
+    numWheel($('#cw',el), COUNTS, Math.min(99,st.count), v=>v+lot.unitLabel, v=>{ st.count=v; });
+    wheel($('#wheel',el), st.expiry, v=>{ st.expiry=v; });
+    $('#ok',el).onclick=()=>{ commit(L.updateLot(S, id, { storage:st.storage, count:st.count, expiry:st.expiry }), `${name} 고쳤어요`, true); };
+    $('#del',el).onclick=()=>{ if (b2(el)) commit(L.updateLot(S, id, { count:0 }), `${name} 묶음을 지웠어요`, true); };
+  };
+  const b2 = (el) => { const d=$('#del',el); if (d.dataset.sure) return true; d.dataset.sure='1'; d.textContent='한 번 더 누르면 지워요'; return false; };
+  sheet('', draw);
+}
 function bought(next, name){ next.recentBought = [name, ...(next.recentBought||[]).filter(n=>n!==name)]; return next; }
 function mountStatus(){
   app.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>go('status',{tab:b.dataset.tab}));
-  app.querySelectorAll('[data-info]').forEach(b=>b.onclick=()=>openInfo(b.dataset.info));
+  app.querySelectorAll('[data-info]').forEach(b=>b.onclick=()=> editStatus ? openLots(b.dataset.info) : openInfo(b.dataset.info));
+  const se=$('#sedit'); if (se) se.onclick=()=>{ editStatus=!editStatus; render(); };
+  app.querySelectorAll('[data-rmi]').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); const n=b.dataset.rmi; confirmBox(`${n}을(를) 냉장고에서 지울까요?`, '지우기', ()=>commit(L.removeItem(S,n), `${n} 지웠어요 (장보기에는 안 올라가요)`, true)); });
   app.querySelectorAll('[data-shop]').forEach(b=>b.onclick=()=>go('shop',{shop:b.dataset.shop}));
   const keep = () => ({shop:sub.shop||'used'});
   const rm = (k, name) => { const n=JSON.parse(JSON.stringify(S)); if(k==='u') n.shopping.used=n.shopping.used.filter(u=>u.name!==name); else n.shopping.extra=n.shopping.extra.filter(x=>x!==name); return n; };

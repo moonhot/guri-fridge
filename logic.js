@@ -111,6 +111,21 @@
     return s === state ? clone(state) : s;
   }
 
+  function removeItem(state, name) {
+    const s = clone(state);
+    s.lots = s.lots.filter((l) => l.name !== name);
+    return s;
+  }
+
+  function updateLot(state, id, patch) {
+    const s = clone(state);
+    const lot = s.lots.find((l) => l.id === id);
+    if (!lot) return s;
+    Object.assign(lot, patch);
+    if (!(lot.count > 0)) s.lots = s.lots.filter((l) => l.id !== id);
+    return s;
+  }
+
   function useAll(state, name) {
     const s = clone(state);
     if (!s.lots.some((l) => l.name === name)) return s;
@@ -205,6 +220,6 @@
     try { return JSON.parse(t.slice(st, end + 1)); } catch (e) { return null; }
   }
 
-  const api = { emptyState, daysInMonth, addDays, diffDays, addLots, toggleChecked, finishShopping, mergeReceipt, combineWithBought, receiptToBought, useOne, useN, useAll, inventory, defaultExpiry, rememberExpiry, matchRecipes, cooked, addNeeded, parseAiJson, statusOf };
+  const api = { emptyState, daysInMonth, addDays, diffDays, addLots, toggleChecked, finishShopping, mergeReceipt, combineWithBought, receiptToBought, useOne, useN, useAll, removeItem, updateLot, inventory, defaultExpiry, rememberExpiry, matchRecipes, cooked, addNeeded, parseAiJson, statusOf };
   if (typeof module !== 'undefined') module.exports = api; else root.L = api;
 })(this);

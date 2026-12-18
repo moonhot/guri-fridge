@@ -168,3 +168,18 @@ test('receiptToBought also clears bought items from shopping lists', () => {
   assert.deepStrictEqual(s.shopping.extra, []);
   assert.deepStrictEqual(s.shopping.needed, []);
 });
+
+test('removeItem deletes without adding to used list; updateLot edits or removes a lot', () => {
+  let s = L.emptyState();
+  s = L.addLots(s, { name: '두부', storage: 'fridge', unitAmount: 0, unitLabel: '모', count: 2, expiry: '2026-12-25' });
+  s = L.addLots(s, { name: '고기', storage: 'fridge', unitAmount: 200, unitLabel: '봉지', count: 3, expiry: '2026-12-20' });
+  s = L.removeItem(s, '두부');
+  assert.strictEqual(s.lots.filter(l => l.name === '두부').length, 0);
+  assert.strictEqual(s.shopping.used.length, 0);
+  const id = s.lots[0].id;
+  s = L.updateLot(s, id, { count: 5, expiry: '2027-01-20', storage: 'freezer' });
+  assert.deepStrictEqual([s.lots[0].count, s.lots[0].expiry, s.lots[0].storage], [5, '2027-01-20', 'freezer']);
+  s = L.updateLot(s, id, { count: 0 });
+  assert.strictEqual(s.lots.length, 0);
+  assert.strictEqual(s.shopping.used.length, 0);
+});
