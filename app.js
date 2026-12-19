@@ -646,7 +646,7 @@ const cleanR = (r) => ({ name:String(r.name).slice(0,30), emoji:[...String(r.emo
 async function askAI(){
   const inv = L.inventory(S, todayIso()).filter(i=>i.status!=='expired');
   if (!inv.length) { toast('냉장고에 재료가 없어요'); return; }
-  sheet(`<h3>🤖 AI가 요리를 고르는 중…</h3><p style="font-size:18px"><span class="spin"></span>&nbsp; 냉장고 재료를 보고 있어요</p>`);
+  sheet(`<h3>🤖 AI가 요리를 고르는 중…</h3><p style="font-size:18px"><span class="spin"></span>&nbsp; 냉장고 재료를 보고 있어요 (15초쯤 걸려요)</p>`);
   try {
     const have = [...new Set(inv.map(i=>i.name))].map(n=>{ const s=inv.filter(i=>i.name===n); return `${n}${s.some(i=>i.status==='soon')?'(유통기한 임박)':''}`; }).join(', ');
     const prompt = `신혼부부 둘이 먹을 집밥을 추천해줘.
@@ -655,9 +655,10 @@ async function askAI(){
 두 가지로 나눠서 추천해:
 1) now: 냉장고 재료와 항상 있는 재료만으로 지금 만들 수 있는 요리
 2) buy: 재료 1~2개만 더 사면 만들 수 있는 요리. 예) 소고기 샤브샤브 재료가 있으면 칼국수면을 사서 "소고기 샤브샤브 칼국수". now에 넣은 요리와 겹치면 안 됨.
-각각 한식(kor)·중식(chi)·양식(wes)·기타(etc) 분류마다 최대 3개. 알맞은 요리가 없으면 그 분류는 비워 두고 억지로 지어내지 마.
+한식(kor)·중식(chi)·양식(wes)·기타(etc) 분류마다 now와 buy를 각각 3개씩 채워. 냉장고 재료를 골고루 써서 여러 재료가 활용되게 해. 정말 현실적으로 만들 수 없는 분류만 비워.
+재료를 굽기만 하는 요리(예: 고등어 구이, 목살 구이)는 빼고, 조리가 들어간 요리를 추천해.
 유통기한 임박 재료를 쓰는 요리를 앞에. 재료 이름은 냉장고 재료·항상 있는 재료 이름을 글자 그대로 쓰고, 새로 사야 할 재료는 buy 배열에 짧은 일반 이름으로.
-만드는 법은 3~5단계, 한 단계 한 문장.
+만드는 법은 3~4단계, 한 단계 한 문장으로 짧게.
 JSON만 답해: {"now":[{"name":"요리","emoji":"🍲","cuisine":"kor","ingredients":["재료"],"steps":["단계"]}],"buy":[{"name":"요리","emoji":"🍜","cuisine":"kor","ingredients":["재료"],"buy":["살 재료"],"steps":["단계"]}]}`;
     // 답이 이상하면 한 번 더, 그래도 안 되면 다른 모델(제미나이 헬륨 → 3.8 플래시)로
     const tries = [{}, {}, { models:['gemini-helium','gemini-3.8-flash'], timeout:45000 }];
@@ -669,10 +670,10 @@ JSON만 답해: {"now":[{"name":"요리","emoji":"🍲","cuisine":"kor","ingredi
     }
     if (!j) throw {code:'bad'};
     const ok = (r) => r && typeof r.name==='string' && Array.isArray(r.ingredients);
-    const per = (arr) => { const c={}; return arr.filter(r=>{ const k=r.cuisine; c[k]=(c[k]||0)+1; return c[k]<=3; }); };
-    const now = per((j.now||[]).filter(ok).map(cleanR));
-    const names = new Set(now.map(r=>r.name));
-    const buy = per((j.buy||[]).filter(ok).filter(r=>!names.has(r.name)).map(r=>({...cleanR(r), buy:(Array.isArray(r.buy)?r.buy:[]).map(x=>String(x).slice(0,20)).slice(0,2)})).filter(r=>r.buy.length));
+    const withBuy = (r) => ({...cleanR(r), buy:(Array.isArray(r.buy)?r.buy:[]).map(x=>String(x).slice(0,20))});
+    // 앱이 한 번 더 확인: 없는 재료가 있으면 '이것만 사면'으로 옮기고, 3개 이상 모자라면 빼요
+    const { now, buy } = L.reconcileAi({ now:(j.now||[]).filter(ok).map(withBuy), buy:(j.buy||[]).filter(ok).map(withBuy) },
+      [...new Set(inv.map(i=>i.name))], D.BASIC_SEASONINGS, simpleDishes().map(x=>x.dish));
     if (!now.length && !buy.length) throw {code:'bad'};
     const n = JSON.parse(JSON.stringify(S)); n.aiRec = { at: new Date(Date.now()+9*3600e3).toISOString().slice(0,16), now, buy };
     const keep = {...sub}; commit(n, `AI 추천: 지금 ${now.length}개 · 이것만 사면 ${buy.length}개`, false); sub=keep;

@@ -289,3 +289,21 @@ test('deleteMealsRange: 기간 안의 날짜만 지움', () => {
   const r = L.deleteMealsRange(s, '2026-12-05', '2026-12-15');
   assert.equal(r.days, 1); assert.deepEqual(Object.keys(r.state.meals).sort(), ['2026-12-01', '2026-12-20']);
 });
+
+test('reconcileAi: 없는 재료 있으면 이것만 사면으로, 3개↑ 모자라면 빼고, 굽기 요리 빼기', () => {
+  const ai = {
+    now: [
+      { name: '목살 김치찌개', cuisine: 'kor', ingredients: ['목살', '김치', '대파', '고춧가루'] },
+      { name: '냉동 샤브샤브 칼국수', cuisine: 'kor', ingredients: ['샤브샤브', '칼국수면'] },
+      { name: '고등어 구이', cuisine: 'kor', ingredients: ['고등어'] },
+      { name: '짬뽕', cuisine: 'chi', ingredients: ['오징어', '홍합', '중화면', '청경채'] },
+    ],
+    buy: [
+      { name: '두부조림', cuisine: 'kor', ingredients: ['두부', '간장'], buy: [] },
+      { name: '목살 김치찌개', cuisine: 'kor', ingredients: ['목살'], buy: ['두부'] },
+    ],
+  };
+  const r = L.reconcileAi(ai, ['목살', '김치', '대파', '냉동 샤브샤브', '고등어', '오징어', '두부'], ['고춧가루', '간장'], ['고등어 구이']);
+  assert.deepEqual(r.now.map((x) => x.name), ['목살 김치찌개', '두부조림']);
+  assert.deepEqual(r.buy.map((x) => x.name + ':' + x.buy.join('/')), ['냉동 샤브샤브 칼국수:칼국수면']);
+});

@@ -366,6 +366,30 @@
     return { state: s, days: n };
   }
 
+
+  // AI 추천 다시 확인: '지금' 요리에 없는 재료가 있으면 '이것만 사면'으로, 3개 이상 모자라면 뺌.
+  // 굽기만 하면 되는 요리(simple)와 같은 건 뺌. 분류마다 최대 3개.
+  function reconcileAi(ai, have, basics, simple) {
+    const norm = (x) => String(x || '').replace(/\s+/g, '');
+    const H = [...have, ...basics].map(norm).filter(Boolean);
+    const ok = (ing) => { const n = norm(ing); return !!n && H.some((h) => n === h || (h.length >= 2 && (n.includes(h) || h.includes(n)))); };
+    const simpleSet = new Set((simple || []).map(norm));
+    const seen = new Set(), now = [], buy = [];
+    const all = [...(ai.now || []).map((r) => ({ r, from: 'now' })), ...(ai.buy || []).map((r) => ({ r, from: 'buy' }))];
+    for (const { r } of all) {
+      const key = norm(r.name);
+      if (!key || seen.has(key) || simpleSet.has(key)) continue;
+      const miss = (r.ingredients || []).filter((x) => !ok(x));
+      const extra = (r.buy || []).filter((x) => !ok(x));
+      const need = [...new Set([...extra, ...miss])];
+      if (need.length > 2) continue;
+      seen.add(key);
+      if (need.length) buy.push({ ...r, buy: need }); else { const { buy: _b, ...rest } = r; now.push(rest); }
+    }
+    const cap = (arr) => { const c = {}; return arr.filter((r) => { c[r.cuisine] = (c[r.cuisine] || 0) + 1; return c[r.cuisine] <= 3; }); };
+    return { now: cap(now), buy: cap(buy) };
+  }
+
   function parseAiJson(text) {
     if (typeof text !== 'string') return null;
     const t = text.replace(/```(?:json)?/gi, '');
@@ -377,6 +401,6 @@
     try { return JSON.parse(t.slice(st, end + 1)); } catch (e) { return null; }
   }
 
-  const api = { emptyState, daysInMonth, addDays, diffDays, addLots, toggleChecked, finishShopping, mergeReceipt, combineWithBought, receiptToBought, useOne, useN, useAll, removeItem, removeItemAt, updateLot, useLot, discardLot, wasteRanking, setItem, migrate, renameItem, inventory, defaultExpiry, rememberExpiry, matchRecipes, cooked, addNeeded, parseAiJson, statusOf, CUISINES, SLOTS, cuisineOf, splitRecipes, weekDates, addMeal, removeMeal, reactMeal, likeCount, commentMeal, deleteMealsRange };
+  const api = { emptyState, daysInMonth, addDays, diffDays, addLots, toggleChecked, finishShopping, mergeReceipt, combineWithBought, receiptToBought, useOne, useN, useAll, removeItem, removeItemAt, updateLot, useLot, discardLot, wasteRanking, setItem, migrate, renameItem, inventory, defaultExpiry, rememberExpiry, matchRecipes, cooked, addNeeded, parseAiJson, statusOf, CUISINES, SLOTS, cuisineOf, splitRecipes, weekDates, addMeal, removeMeal, reactMeal, likeCount, commentMeal, deleteMealsRange, reconcileAi };
   if (typeof module !== 'undefined') module.exports = api; else root.L = api;
 })(this);
