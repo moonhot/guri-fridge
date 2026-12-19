@@ -324,9 +324,9 @@ svg.i{width:1em;height:1em;stroke:currentColor;fill:none;stroke-width:1.8;stroke
 .dgrid button.on{border-color:var(--pink);background:var(--pinkl)}
 .dgap{min-height:62px}
 .sheet.mealsheet{max-width:620px}
-.mealsheet .pick{max-height:200px}
+.mealsheet .pick{height:200px;max-height:none;align-content:start;overscroll-behavior:contain}
 @media (min-width:600px){ .dgrid{gap:8px} .dgrid button{min-height:70px} .dgrid button b{font-size:16px} .dgap{min-height:70px} }
-@media (orientation:landscape) and (max-height:900px){ .mealsheet .pick{max-height:150px} .mealsheet h3{margin-bottom:4px} }
+@media (orientation:landscape) and (max-height:900px){ .mealsheet .pick{height:150px} .mealsheet h3{margin-bottom:4px} }
 .simple{background:#FFF7EE;border-radius:20px;padding:12px 12px 10px;margin:0 0 14px;box-shadow:var(--sh)}
 .simh{font-weight:800;font-size:16px;margin:0 2px 8px}.simh small{font-weight:600;color:var(--sub);font-size:13px;margin-left:4px}
 .simc{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.simc::-webkit-scrollbar{display:none}
@@ -344,10 +344,10 @@ svg.i{width:1em;height:1em;stroke:currentColor;fill:none;stroke-width:1.8;stroke
 </head>
 <body>
 <div class="app" id="app"></div>
-<script src="logic.js?v=20261219l"></script>
-<script src="data.js?v=20261219l"></script>
-<script src="firebase-config.js?v=20261219l"></script>
-<script type="module" src="cloud.js?v=20261219l"></script>
-<script src="app.js?v=20261219l"></script>
+<script src="logic.js?v=20261219n"></script>
+<script src="data.js?v=20261219n"></script>
+<script src="firebase-config.js?v=20261219n"></script>
+<script type="module" src="cloud.js?v=20261219n"></script>
+<script src="app.js?v=20261219n"></script>
 </body>
 </html>

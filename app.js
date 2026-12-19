@@ -659,8 +659,15 @@ async function askAI(){
 유통기한 임박 재료를 쓰는 요리를 앞에. 재료 이름은 냉장고 재료·항상 있는 재료 이름을 글자 그대로 쓰고, 새로 사야 할 재료는 buy 배열에 짧은 일반 이름으로.
 만드는 법은 3~5단계, 한 단계 한 문장.
 JSON만 답해: {"now":[{"name":"요리","emoji":"🍲","cuisine":"kor","ingredients":["재료"],"steps":["단계"]}],"buy":[{"name":"요리","emoji":"🍜","cuisine":"kor","ingredients":["재료"],"buy":["살 재료"],"steps":["단계"]}]}`;
-    const j = L.parseAiJson(await Cloud.gemini(prompt));
-    if (!j || (!Array.isArray(j.now) && !Array.isArray(j.buy))) throw {code:'bad'};
+    // 답이 이상하면 한 번 더, 그래도 안 되면 다른 모델(제미나이 헬륨 → 3.8 플래시)로
+    const tries = [{}, {}, { models:['gemini-helium','gemini-3.8-flash'], timeout:45000 }];
+    let j = null;
+    for (let k=0; k<tries.length && !j; k++) {
+      if (k) { const p=document.querySelector('#dim .sheet p'); if (p) p.innerHTML = `<span class="spin"></span>&nbsp; ${k===1?'한 번 더 물어보는 중이에요':'다른 AI 모델에게 물어보는 중이에요 (조금 걸려요)'}`; }
+      try { const r = L.parseAiJson(await Cloud.gemini(prompt, null, tries[k])); if (r && (Array.isArray(r.now) || Array.isArray(r.buy))) j = r; else console.warn('AI 답 형식 이상', r); }
+      catch (e) { if (e && e.code==='quota' || e && e.code==='nokey' || e && e.code==='offline') throw e; console.warn('AI 오류', e); }
+    }
+    if (!j) throw {code:'bad'};
     const ok = (r) => r && typeof r.name==='string' && Array.isArray(r.ingredients);
     const per = (arr) => { const c={}; return arr.filter(r=>{ const k=r.cuisine; c[k]=(c[k]||0)+1; return c[k]<=3; }); };
     const now = per((j.now||[]).filter(ok).map(cleanR));

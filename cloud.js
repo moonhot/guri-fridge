@@ -61,7 +61,7 @@ const Cloud = {
   },
 
   // Gemini 호출: 텍스트(+사진) → 답 텍스트
-  async gemini(prompt, file) {
+  async gemini(prompt, file, opts = {}) {
     if (!navigator.onLine) throw { code: 'offline' };
     if (!aiCfg) {
       const ref = doc(db, 'config', 'ai');
@@ -72,21 +72,29 @@ const Cloud = {
     const parts = [];
     if (file) parts.push({ inline_data: { mime_type: 'image/jpeg', data: await toJpegBase64(file) } });
     parts.push({ text: prompt });
-    const body = JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.4 } });
+    // 생각 단계: flash-lite는 minimal(가장 빠름), helium은 low (안 정하면 느려짐)
+    const thinkOf = (m) => /helium/.test(m) ? 'low' : /flash-lite/.test(m) ? 'minimal' : null;
+    const bodyFor = (m, withThink) => {
+      const gc = { responseMimeType: 'application/json', temperature: 0.4, maxOutputTokens: 8192 };
+      const tl = withThink ? thinkOf(m) : null; if (tl) gc.thinkingConfig = { thinkingLevel: tl };
+      return JSON.stringify({ contents: [{ parts }], generationConfig: gc });
+    };
     // 무료 등급에서 빠르게 답하는 모델 순서 (config/ai의 model이 맨 앞)
-    const models = [...new Set([aiCfg.model, 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'].filter(Boolean))];
+    const models = opts.models || [...new Set([aiCfg.model, 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'].filter(Boolean))];
     let last = null;
     for (const m of models) {
       const ac = new AbortController();
-      const timer = setTimeout(() => ac.abort(), 30000); // 30초 안에 답 없으면 다음 모델
+      const timer = setTimeout(() => ac.abort(), opts.timeout || 30000); // 30초 안에 답 없으면 다음 모델
       let res;
       try {
-        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
+        const call = (withThink) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': aiCfg.key },
-          body,
+          body: bodyFor(m, withThink),
           signal: ac.signal,
         });
+        res = await call(true);
+        if (res.status === 400 && thinkOf(m)) res = await call(false); // 생각 설정을 모르는 모델이면 빼고 다시
       } catch (e) {
         clearTimeout(timer);
         last = { code: 'timeout' };
@@ -98,6 +106,7 @@ const Cloud = {
       if (!res.ok) throw { code: 'http', status: res.status };
       const j = await res.json();
       const text = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
+      if (!text) { last = { code: 'empty', finish: j.candidates?.[0]?.finishReason }; continue; }
       return text;
     }
     throw last || { code: 'model' };
