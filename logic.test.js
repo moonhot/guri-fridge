@@ -245,3 +245,47 @@ test('removeItemAt removes only that storage', () => {
   let s = L.removeItemAt(seed(), '돼지고기', 'fridge');
   assert.deepStrictEqual(s.lots.filter(l => l.name === '돼지고기').map(l => l.storage), ['freezer']);
 });
+
+// ---- v3: 요리 분류·식단 ----
+test('cuisineOf: 짜장→중식, 파스타→양식, 카레→기타, 된장찌개→한식', () => {
+  assert.equal(L.cuisineOf('짜장면'), 'chi');
+  assert.equal(L.cuisineOf('토마토 파스타'), 'wes');
+  assert.equal(L.cuisineOf('카레라이스'), 'etc');
+  assert.equal(L.cuisineOf('된장찌개'), 'kor');
+});
+test('splitRecipes: cuisine 필드 우선, 없으면 이름으로', () => {
+  let s = L.emptyState();
+  s = L.addLots(s, { name: '계란', storage: 'fridge', unitAmount: null, unitLabel: '개', count: 3, expiry: '2026-12-30' });
+  const rs = [{ name: '계란말이', ingredients: ['계란'], steps: [] }, { name: '오믈렛X', cuisine: 'chi', ingredients: ['계란', '우유'], steps: [] }];
+  const r = L.splitRecipes(rs, s, '2026-12-19', []);
+  assert.equal(r.now.kor[0].name, '계란말이');
+  assert.equal(r.buy.chi[0].recipe.name, '오믈렛X');
+  assert.deepEqual(r.buy.chi[0].missing, ['우유']);
+});
+test('weekDates: 월요일부터 7일', () => {
+  const w = L.weekDates('2026-12-19'); // 토요일
+  assert.equal(w[0], '2026-12-14'); assert.equal(w[6], '2026-12-20'); assert.equal(w.length, 7);
+});
+test('식단 추가·좋아요 토글·댓글·삭제', () => {
+  let s = L.emptyState();
+  s = L.addMeal(s, '2026-12-19', 'd', { name: '김치찌개', emoji: '🍲', by: '문학' });
+  s = L.addMeal(s, '2026-12-19', 'd', { name: '외식' });
+  const id = s.meals['2026-12-19'].d[0].id;
+  s = L.reactMeal(s, '2026-12-19', 'd', id, 'a@x', 1);
+  s = L.reactMeal(s, '2026-12-19', 'd', id, 'b@x', -1);
+  assert.equal(L.likeCount(s.meals['2026-12-19'].d[0], 1), 1);
+  s = L.reactMeal(s, '2026-12-19', 'd', id, 'a@x', 1); // 다시 누르면 취소
+  assert.equal(L.likeCount(s.meals['2026-12-19'].d[0], 1), 0);
+  s = L.commentMeal(s, '2026-12-19', 'd', id, '승현', '  좋아  ', 't');
+  s = L.commentMeal(s, '2026-12-19', 'd', id, '승현', '   ', 't');
+  assert.deepEqual(s.meals['2026-12-19'].d[0].comments.map((c) => c.text), ['좋아']);
+  const id2 = s.meals['2026-12-19'].d[1].id; assert.notEqual(id, id2);
+  s = L.removeMeal(s, '2026-12-19', 'd', id); s = L.removeMeal(s, '2026-12-19', 'd', id2);
+  assert.equal(s.meals['2026-12-19'], undefined);
+});
+test('deleteMealsRange: 기간 안의 날짜만 지움', () => {
+  let s = L.emptyState();
+  for (const d of ['2026-12-01', '2026-12-10', '2026-12-20']) s = L.addMeal(s, d, 'l', { name: 'x' });
+  const r = L.deleteMealsRange(s, '2026-12-05', '2026-12-15');
+  assert.equal(r.days, 1); assert.deepEqual(Object.keys(r.state.meals).sort(), ['2026-12-01', '2026-12-20']);
+});

@@ -294,6 +294,78 @@
     return s;
   }
 
+
+  /* ---------- v3: 요리 분류·식단 ---------- */
+  const CUISINES = ['kor', 'chi', 'wes', 'etc'];
+  function cuisineOf(name) {
+    const n = String(name || '');
+    if (/짜장|짬뽕|마파|탕수|깐풍|유린|꿔바|마라|고추잡채|볶음면|딤섬|양장피|팔보채|중식|동파/.test(n)) return 'chi';
+    if (/파스타|스파게티|리조또|스테이크|피자|샐러드|그라탕|수프|스프|버거|샌드위치|오믈렛|토스트|크림|로제|알리오|감바스|라자냐/.test(n)) return 'wes';
+    if (/카레|돈부리|덮밥|규동|우동|라멘|초밥|스시|팟타이|쌀국수|타코|부리또|나베|샤브/.test(n)) return 'etc';
+    return 'kor';
+  }
+  // 레시피 → {now:{kor:[],...}, buy:{...}} (분류별)
+  function splitRecipes(recipes, state, today, basics) {
+    const m = matchRecipes(recipes, state, today, basics);
+    const now = {}, buy = {};
+    for (const c of CUISINES) { now[c] = []; buy[c] = []; }
+    for (const r of m.now) now[CUISINES.includes(r.cuisine) ? r.cuisine : cuisineOf(r.name)].push(r);
+    for (const a of m.almost) buy[CUISINES.includes(a.recipe.cuisine) ? a.recipe.cuisine : cuisineOf(a.recipe.name)].push(a);
+    return { now, buy };
+  }
+  // 식단: meals[date][slot] = [{id,name,emoji,by,at,likes:{who:1|-1},comments:[{by,text,at}]}]
+  const SLOTS = ['b', 'l', 'd'];
+  function weekDates(iso) {
+    const [y, m, d] = iso.split('-').map(Number);
+    const dow = (new Date(y, m - 1, d).getDay() + 6) % 7; // 월=0
+    const mon = addDays(iso, -dow);
+    return Array.from({ length: 7 }, (_, i) => addDays(mon, i));
+  }
+  function mealSlot(s, date, slot) {
+    s.meals = s.meals || {};
+    s.meals[date] = s.meals[date] || { b: [], l: [], d: [] };
+    s.meals[date][slot] = s.meals[date][slot] || [];
+    return s.meals[date][slot];
+  }
+  function addMeal(state, date, slot, entry) {
+    const s = clone(state);
+    s.mealSeq = (s.mealSeq || 0) + 1;
+    mealSlot(s, date, slot).push({ id: s.mealSeq, name: String(entry.name).slice(0, 30), emoji: entry.emoji || '🍽️', by: entry.by || '', at: entry.at || '', likes: {}, comments: [] });
+    return s;
+  }
+  function findMeal(s, date, slot, id) { return ((s.meals || {})[date] || {})[slot] ? s.meals[date][slot].find((e) => e.id === id) : null; }
+  function removeMeal(state, date, slot, id) {
+    const s = clone(state);
+    const list = ((s.meals || {})[date] || {})[slot];
+    if (list) s.meals[date][slot] = list.filter((e) => e.id !== id);
+    cleanDay(s, date);
+    return s;
+  }
+  function cleanDay(s, date) {
+    const day = (s.meals || {})[date];
+    if (day && SLOTS.every((k) => !(day[k] || []).length)) delete s.meals[date];
+  }
+  function reactMeal(state, date, slot, id, who, v) {
+    const s = clone(state);
+    const e = findMeal(s, date, slot, id); if (!e) return s;
+    e.likes = e.likes || {};
+    if (e.likes[who] === v) delete e.likes[who]; else e.likes[who] = v;
+    return s;
+  }
+  function likeCount(e, v) { return Object.values(e.likes || {}).filter((x) => x === v).length; }
+  function commentMeal(state, date, slot, id, by, text, at) {
+    const s = clone(state);
+    const e = findMeal(s, date, slot, id); const t = String(text || '').trim().slice(0, 100);
+    if (!e || !t) return s;
+    e.comments = [...(e.comments || []), { by, text: t, at }];
+    return s;
+  }
+  function deleteMealsRange(state, from, to) {
+    const s = clone(state); let n = 0;
+    for (const d of Object.keys(s.meals || {})) if (d >= from && d <= to) { n++; delete s.meals[d]; }
+    return { state: s, days: n };
+  }
+
   function parseAiJson(text) {
     if (typeof text !== 'string') return null;
     const t = text.replace(/```(?:json)?/gi, '');
@@ -305,6 +377,6 @@
     try { return JSON.parse(t.slice(st, end + 1)); } catch (e) { return null; }
   }
 
-  const api = { emptyState, daysInMonth, addDays, diffDays, addLots, toggleChecked, finishShopping, mergeReceipt, combineWithBought, receiptToBought, useOne, useN, useAll, removeItem, removeItemAt, updateLot, useLot, discardLot, wasteRanking, setItem, migrate, renameItem, inventory, defaultExpiry, rememberExpiry, matchRecipes, cooked, addNeeded, parseAiJson, statusOf };
+  const api = { emptyState, daysInMonth, addDays, diffDays, addLots, toggleChecked, finishShopping, mergeReceipt, combineWithBought, receiptToBought, useOne, useN, useAll, removeItem, removeItemAt, updateLot, useLot, discardLot, wasteRanking, setItem, migrate, renameItem, inventory, defaultExpiry, rememberExpiry, matchRecipes, cooked, addNeeded, parseAiJson, statusOf, CUISINES, SLOTS, cuisineOf, splitRecipes, weekDates, addMeal, removeMeal, reactMeal, likeCount, commentMeal, deleteMealsRange };
   if (typeof module !== 'undefined') module.exports = api; else root.L = api;
 })(this);
