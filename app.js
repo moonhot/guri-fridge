@@ -572,6 +572,27 @@ function recipeCard(r, missing){
     <div class="rt">${esc(r.emoji||'🍽️')} ${esc(r.name)} ${r.soonItems&&r.soonItems.length?`<span class="tag">⚠ ${esc(r.soonItems.join(', '))} 빨리 쓰기</span>`:''}${r.book==='saved'?'<span class="tag ai">저장</span>':''}</div>
     <div class="ri">${missing&&missing.length?`<span class="miss">🛒 ${esc(missing.join(', '))}만 사면</span> · `:''}${esc(r.ingredients.filter(x=>!(missing||[]).includes(x)).join(' · '))}</div></button>`;
 }
+
+/* 굽거나 데우기만 하면 되는 내 재료 (고등어·목살·등심·만두 …) */
+function simpleDishes(){
+  const inv = L.inventory(S, todayIso()).filter(i=>i.status!=='expired');
+  const out = [], seen = new Set();
+  for (const i of inv) {
+    if (seen.has(i.name)) continue;
+    const c = catOf(i.name), n = i.name;
+    if (/미역|다시마|육수|멸치|젓|^김$|가루|소스|페스토/.test(n)) continue;
+    let how = null;
+    if (c==='meat') how = /불고기|양념|갈비/.test(n) ? '볶음' : /샤브/.test(n) ? '샤브샤브' : '구이';
+    else if (c==='sea') how = /오징어|낙지|쭈꾸미|문어/.test(n) ? '볶음' : /새우|조개|굴|바지락/.test(n) ? '찜' : '구이';
+    else if (c==='processed') how = /어묵/.test(n) ? '볶음' : '구이';
+    else if (c==='frozen') how = /국밥|곰탕|육수|탕$|국$/.test(n) ? '데우기' : '조리';
+    if (!how) continue;
+    seen.add(n);
+    const dish = how==='데우기'||how==='조리' ? n : (n.endsWith(how) ? n : `${n} ${how}`);
+    out.push({ name:n, how, dish, emoji:emo(n), status:i.status });
+  }
+  return out.sort((a,b)=>(a.status==='soon'?0:1)-(b.status==='soon'?0:1));
+}
 function recipeHTML(){
   const tab = sub.tab || 'now', cur = sub.cui || 'kor';
   const m = L.splitRecipes(savedBook(), S, todayIso(), D.BASIC_SEASONINGS);
@@ -581,7 +602,9 @@ function recipeHTML(){
   const aiC = aiList.filter(r=>cuiOf(r)===cur);
   const bookC = (tab==='now' ? m.now[cur].map(r=>({r, miss:[]})) : m.buy[cur].map(a=>({r:a.recipe, miss:a.missing}))).filter(x=>!aiC.some(a=>a.name===x.r.name));
   const when = ai.at ? `${fmtD(ai.at.slice(0,10))} ${ai.at.slice(11,16)}에 물어봄` : '';
+  const simple = tab==='now' ? simpleDishes() : [];
   return top('recipe') + `<div class="tabs"><button data-rt="now" class="${tab==='now'?'on':''}">🍽️ 지금 뭐 먹지</button><button data-rt="buy" class="${tab==='buy'?'on':''}">🛒 이것만 사면</button></div>
+  ${simple.length?`<div class="simple"><div class="simh">🔥 굽거나 데우기만 하면 돼요 <small>누르면 식단에 넣어요</small></div><div class="simc">${simple.map(x=>`<button data-simple="${esc(x.dish)}" class="${x.status==='soon'?'soon':''}"><span class="je">${x.emoji}</span><b>${esc(x.name)}</b><small>${x.how}${x.status==='soon'?' · 임박':''}</small></button>`).join('')}</div></div>`:''}
   <div class="cuibar">${L.CUISINES.map(c=>`<button data-cui="${c}" class="${cur===c?'on':''}">${CUI[c][1]} ${CUI[c][0]}${cnt[c]?` <i>${cnt[c]}</i>`:''}</button>`).join('')}</div>
   <div class="aihead"><div><b>🤖 AI 추천</b>${when?`<small>${when}</small>`:''}</div><button class="act w" id="ai" style="color:#8576BE;flex:0 0 auto;min-width:0">${ico('spark')} ${ai.at?'다시 물어보기':'AI에게 물어보기'}</button></div>
   ${aiC.length ? `<div class="list">${aiC.map(r=>recipeCard(r, tab==='buy'?r.buy:null)).join('')}</div>` : `<div class="empty small">${ai.at?`${CUI[cur][0]}은 AI 추천이 없어요`:'버튼을 누르면 냉장고 재료로 만들 요리를 골라 줘요'}</div>`}
@@ -592,6 +615,7 @@ function mountRecipe(){
   app.querySelectorAll('[data-rt]').forEach(b=>b.onclick=()=>go('recipe',{tab:b.dataset.rt, cui:sub.cui}));
   app.querySelectorAll('[data-cui]').forEach(b=>b.onclick=()=>{ sub.cui=b.dataset.cui; render(); });
   app.querySelectorAll('[data-rec]').forEach(b=>b.onclick=()=>openRecipe(findRecipe(b.dataset.rec)));
+  app.querySelectorAll('[data-simple]').forEach(b=>b.onclick=()=>{ const x=simpleDishes().find(y=>y.dish===b.dataset.simple); openMealAdd(todayIso(), guessSlot(), {name:x.dish, emoji:x.emoji}); });
   $('#ai').onclick = askAI;
 }
 function missingOf(r){
@@ -691,10 +715,15 @@ function openMealAdd(date0, slot0, preset){
   // 월~일 주 단위. 추천 요리에서 넣을 땐 지난 날짜는 빼고, 지난주로는 못 감.
   let wk = preset ? todayIso() : date0;
   const weekOf = () => preset ? L.weekDates(wk).filter(d=>d>=todayIso()) : L.weekDates(wk);
-  const cands = () => { const seen=new Set(); return allRecipes().filter(r=>{ if(seen.has(r.name)) return false; seen.add(r.name); return true; }); };
+  const cands = () => { const seen=new Set(); return [...(preset?[preset]:[]), ...simpleDishes().map(x=>({name:x.dish, emoji:x.emoji, cuisine:'grill'})), ...((S.aiRec||{}).now||[]), ...((S.aiRec||{}).buy||[]), ...(S.savedRecipes||[]), ...D.RECIPES].filter(r=>{ if(seen.has(r.name)) return false; seen.add(r.name); return true; }); };
+  let ft = 'all';
+  const ftOf = (r) => r.cuisine==='grill' ? 'grill' : cuiOf(r);
+  const FT = [['all','전체','🗂️'],['grill','바로','🔥'], ...L.CUISINES.map(c=>[c, CUI[c][0], CUI[c][1]])];
+  const ftHTML = () => FT.map(([k,n,e])=>{ const c = k==='all' ? 0 : cands().filter(r=>ftOf(r)===k).length; return `<button data-ft="${k}" class="${ft===k?'on':''}"><span>${e}</span><b>${n}</b>${c?`<i>${c}</i>`:''}</button>`; }).join('');
+  const pickHTML = () => cands().filter(r=>(ft==='all' || ftOf(r)===ft) && (!q || r.name.includes(q))).slice(0,60).map(r=>`<button data-r="${esc(r.name)}" class="${picked&&picked.name===r.name?'on':''}">${esc(r.emoji||'🍽️')} ${esc(r.name)}<small>${r.cuisine==='grill'?'바로 먹기':CUI[cuiOf(r)][0]}</small></button>`).join('') || `<div class="none">찾는 레시피가 없어요. 적은 그대로 넣을게요</div>`;
+  const bindPick = (el) => el.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{ const r=cands().find(x=>x.name===b.dataset.r); picked={name:r.name, emoji:r.emoji||'🍽️'}; q=r.name; $('#q',el).value=q; el.querySelectorAll('[data-r]').forEach(x=>x.classList.toggle('on', x===b)); });
   const draw = (el) => {
     const keepTop = el.scrollTop;
-    const list = cands().filter(r=>!q || r.name.includes(q)).slice(0,30);
     const week = weekOf();
     el.classList.add('mealsheet');
     el.innerHTML = `<h3>📅 식단에 넣기</h3>
@@ -702,15 +731,18 @@ function openMealAdd(date0, slot0, preset){
     <div class="lbl" style="margin-top:12px">끼니</div><div class="tabs small">${L.SLOTS.map(k=>`<button data-s="${k}" class="${k===slot?'on':''}">${SLOT[k][1]} ${SLOT[k][0]}</button>`).join('')}</div>
     <div class="lbl">메뉴 <small style="font-weight:500;color:var(--sub)">레시피를 찾아 고르거나 직접 적어요</small></div>
     <input class="inp" id="q" value="${esc(q)}" placeholder="🔍 메뉴 찾기 / 직접 적기 (예: 외식, 라면)" maxlength="30">
-    <div class="pick">${list.map(r=>`<button data-r="${esc(r.name)}" class="${picked&&picked.name===r.name?'on':''}">${esc(r.emoji||'🍽️')} ${esc(r.name)}<small>${CUI[cuiOf(r)][0]}</small></button>`).join('') || `<div class="none">찾는 레시피가 없어요. 적은 그대로 넣을게요</div>`}</div>
+    <div class="ftbar">${ftHTML()}</div>
+    <div class="pick">${pickHTML()}</div>
     <div class="row dock"><button class="act w" id="no">취소</button><button class="act g" id="ok">${SLOT[slot][0]}에 넣기</button></div>`;
     el.scrollTop = keepTop;
     const qi=$('#q',el);
-    qi.oninput=()=>{ q=qi.value.trim(); if (picked && picked.name!==q) picked=null; const pos=qi.selectionStart; draw(el); const n=$('#q',el); n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){} };
+    // 입력칸은 다시 그리지 않음 (다시 그리면 한글이 ㅂㅜㄹ처럼 풀려요)
+    qi.oninput=()=>{ q=qi.value.trim(); if (picked && picked.name!==q) picked=null; const pk=$('.pick',el); pk.innerHTML=pickHTML(); bindPick(el); };
     el.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{ date=b.dataset.d; draw(el); });
     el.querySelectorAll('[data-mw]').forEach(b=>b.onclick=()=>{ const n=+b.dataset.mw; if (preset && L.weekDates(L.addDays(wk,n))[6]<todayIso()) return; wk=L.addDays(wk,n); date=L.addDays(date,n); if (date<todayIso() && preset) date=todayIso(); draw(el); });
     el.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{ slot=b.dataset.s; draw(el); });
-    el.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{ const r=findRecipe(b.dataset.r); picked={name:r.name, emoji:r.emoji||'🍽️'}; q=r.name; draw(el); });
+    bindPick(el);
+    el.querySelectorAll('[data-ft]').forEach(b=>b.onclick=()=>{ ft=b.dataset.ft; el.querySelectorAll('[data-ft]').forEach(x=>x.classList.toggle('on', x===b)); $('.pick',el).innerHTML=pickHTML(); bindPick(el); });
     $('#no',el).onclick=closeSheet;
     $('#ok',el).onclick=()=>{ const name=(picked?picked.name:q).trim(); if(!name){ $('#q',el).focus(); return; }
       const keep={...sub}; commit(L.addMeal(S, date, slot, {name, emoji:picked?picked.emoji:'🍽️', by:me().name, at:new Date().toISOString()}), `${fmtD(date)} ${SLOT[slot][0]}에 ${name} 넣었어요`, true); sub=keep; if(view==='meal'){ sub.week=date; } render(); };
